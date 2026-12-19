@@ -1,8 +1,8 @@
 { config, lib, pkgs, modulesPath, user, agenix, ... }:
 
-# Shared NixOS workstation baseline imported by both `hosts/nixos/felix` and
-# `hosts/nixos/dell-laptop`. Host-specific hardware (filesystems, GPU/EDID,
-# disk layout, always-on servers, gaming) lives in each host's own directory.
+# Shared NixOS workstation baseline imported by `hosts/nixos/felix`.
+# Host-specific hardware (filesystems, GPU/EDID, disk layout, always-on
+# servers, gaming) lives in the host's own directory.
 let
   myEmacs = import ../shared/emacs.nix { inherit pkgs; };
 in

@@ -3,7 +3,7 @@
 # agenix-managed read-only credentials for Conductly production logs (ATL-279 / CON-1685).
 #
 # Deployed identically across all Atlas-capable hosts:
-#   - Felix via hosts/nixos/felix/default.nix (Dell is excluded)
+#   - Felix via hosts/nixos/felix/default.nix
 #   - NixOS server (garfield) via modules/nixos/garfield-secrets.nix
 #   - macOS hosts (MacBook Pro, future Mac mini) via modules/darwin/secrets.nix
 #

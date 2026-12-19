@@ -120,8 +120,6 @@
         "check-keys" = mkApp "check-keys" system;
         "install" = mkApp "install" system;
         "install-with-secrets" = mkApp "install-with-secrets" system;
-      } // nixpkgs.lib.optionalAttrs (system == "x86_64-linux") {
-        "install-dell-laptop" = mkApp "install-dell-laptop" system;
       };
       mkDarwinApps = system: {
         "apply" = mkApp "apply" system;
@@ -188,16 +186,10 @@
       nixosConfigurations = {
         # Named host configurations
         felix = felixHost;
-        dell-laptop = mkNixosHost { hostModule = ./hosts/nixos/dell-laptop; };
-        dell-laptop-vm = mkNixosHost { hostModule = ./hosts/nixos/dell-laptop/vm.nix; };
         garfield = mkNixosHost { hostModule = ./hosts/nixos/garfield; };
 
         # Legacy platform-keyed aliases (kept for scripts/docs targeting .#x86_64-linux)
         x86_64-linux = felixHost;
-        aarch64-linux = mkNixosHost {
-          system = "aarch64-linux";
-          hostModule = ./hosts/nixos/dell-laptop;
-        };
       };
     };
 }

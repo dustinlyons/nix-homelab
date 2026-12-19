@@ -4,7 +4,7 @@
 # GCS (`conductly-db-backups-production`, CON-1659).
 #
 # Security boundary:
-#   - On NixOS (felix, garfield, dell-laptop), the backup bucket holds raw
+#   - On NixOS (felix, garfield), the backup bucket holds raw
 #     unmasked disaster-recovery dumps, so the key is root-only (0400 root:root)
 #     at /etc/atlas-db-snapshot/gcs-key.json. Autonomous agents and interactive
 #     user processes running as `dustin` cannot read it; only the privileged

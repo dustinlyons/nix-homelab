@@ -3,7 +3,7 @@
 # agenix-managed user credentials under ~/.secrets/*.
 #
 # Deployed identically across all hosts:
-#   - NixOS workstations (felix, dell-laptop) via modules/nixos/workstation-secrets.nix
+#   - NixOS workstations (felix) via modules/nixos/workstation-secrets.nix
 #   - NixOS server (garfield) via modules/nixos/garfield-secrets.nix
 #   - macOS hosts (MacBook Pro, future Mac mini) via modules/darwin/secrets.nix
 #

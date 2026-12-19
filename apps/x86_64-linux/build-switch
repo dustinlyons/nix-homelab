@@ -45,7 +45,7 @@ if [ -n "$HOST" ]; then
 else
   CURRENT_HOST=$(hostname 2>/dev/null || true)
   case "$CURRENT_HOST" in
-    felix|dell-laptop|garfield)
+    felix|garfield)
       FLAKE_TARGET="$CURRENT_HOST"
       echo -e "${YELLOW}Building for detected host: $FLAKE_TARGET${NC}"
       ;;

@@ -1,6 +1,6 @@
 { secrets, user, ... }:
 
-# agenix-managed secrets for NixOS workstations (felix, dell-laptop).
+# agenix-managed secrets for NixOS workstations (felix).
 #
 # Replaces the retired modules/nixos/secrets.nix (which had broken syncthing
 # paths and was commented out on felix). Each secret in dustinlyons/nix-secrets

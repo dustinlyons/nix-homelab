@@ -3,7 +3,7 @@
 # agenix-managed read-only credentials for Atlas Conductly data-check snapshots (ATL-2 / ATL-3).
 #
 # Deployed identically across all Atlas-capable hosts:
-#   - NixOS workstations (felix, dell-laptop) via modules/nixos/workstation-secrets.nix
+#   - NixOS workstations (felix) via modules/nixos/workstation-secrets.nix
 #   - NixOS server (garfield) via modules/nixos/garfield-secrets.nix
 #   - macOS hosts (MacBook Pro, future Mac mini) via modules/darwin/secrets.nix
 #
