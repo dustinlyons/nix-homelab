@@ -15,16 +15,23 @@ Personal NixOS and macOS (`nix-darwin`) homelab and workstation configuration ma
 
 ## Common Commands
 
+`nix run .#build-switch` automatically detects the current machine's hostname (`felix`, `garfield`, `dell-laptop`, or macOS architecture) and prefetches private flake inputs before switching:
+
 ```sh
-# Build and switch current host
+# Build and switch the current host (auto-detects hostname)
 nix run .#build-switch
 
-# Build, switch, and restart Emacs daemon
+# Build, switch, and restart the Emacs daemon
 nix run .#build-switch-emacs
 
-# Switch a specific NixOS host
-sudo nixos-rebuild switch --flake .#felix
-nixos-rebuild switch --flake .#garfield --target-host garfield --sudo
+# Target a specific host explicitly
+nix run .#build-switch -- --host felix
+
+# Deploy to a remote NixOS host (uses your SSH config/agent, --sudo on target)
+nix run .#build-switch -- --host garfield --target-host garfield --sudo
+
+# Clean old generations and optimize the Nix store
+nix run .#clean
 
 # Update flake inputs
 nix flake update
