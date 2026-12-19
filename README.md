@@ -9,7 +9,7 @@ Personal NixOS and macOS (`nix-darwin`) homelab and workstation configuration ma
 | Host | Platform | Role |
 |---|---|---|
 | `felix` | NixOS (`x86_64-linux`, KDE Plasma 6 / Wayland) | Primary desktop workstation, Atlas 3.0 services, Jenkins controller, nightly auto-updates |
-| `garfield` | NixOS (`x86_64-linux`) | Homelab server — Home Assistant, GitHub Actions runner, Jenkins worker, restic backup target, LAN services |
+| `garfield` | NixOS (`x86_64-linux`) | Homelab server: Home Assistant, GitHub Actions runner, Jenkins worker, restic backup target, LAN services |
 | `dell-laptop` | NixOS (`x86_64-linux`, KDE Plasma 6 / Wayland) | Portable Linux workstation (+ `dell-laptop-vm` VM target) |
 | `darwin` | macOS (`aarch64-darwin` / `x86_64-darwin`) | MacBook Pro (`nix-darwin` + `nix-homebrew`) |
 
