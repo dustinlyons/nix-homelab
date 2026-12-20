@@ -166,7 +166,11 @@ let
       fi
 
       echo "Switching to new generation (.#${host}: $current_system -> $built_system)..."
-      if ! nixos-rebuild switch --flake "${repo}#${host}"; then
+      # Activate the system already built above rather than re-evaluating the flake
+      # as root: libgit2 refuses to open the dustin-owned repo as root ("not owned
+      # by current user"), which made `nixos-rebuild switch --flake` fail.
+      if ! { nix-env -p /nix/var/nix/profiles/system --set "$built_system" \
+             && "$built_system/bin/switch-to-configuration" switch; }; then
         if [ "$lock_changed" -eq 1 ]; then
           notify critical "NixOS nightly switch failed" "flake.lock committed, but nixos-rebuild switch failed. See: journalctl -u nixos-nightly-update"
         else
