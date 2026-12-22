@@ -1,7 +1,7 @@
 { config, pkgs, lib, ... }:
 
 let
-  # LAN-only access — same subnets the n8n module trusts.
+  # LAN-only access — server and client VLANs.
   lanCidrs = [
     "10.0.10.0/24"    # Server VLAN
     "192.168.0.0/24"  # Client VLAN
@@ -51,6 +51,6 @@ in
     };
   };
 
-  # Open the file-host port on the LAN interface only (same interface n8n uses).
+  # Open the file-host port on the LAN interface only.
   networking.firewall.interfaces."eno1".allowedTCPPorts = [ servePort ];
 }

@@ -3,8 +3,7 @@
 let
   user = "dustin";
 
-  # The rev-ops checkout is the off-box target: it already holds the workflow
-  # JSON exports and RECOVERY.md, and garfield already authenticates to GitHub
+  # The rev-ops checkout is the off-box target: it already holds RECOVERY.md, and garfield already authenticates to GitHub
   # as ${user}. Nothing new has to be trusted for this to reach a second site.
   repo = "/home/${user}/.local/share/src/rev-ops";
 
@@ -37,16 +36,12 @@ let
       git
       gnutar
       gzip
-      gnused
-      jq
       # git pushes over SSH; without this every push failed ("cannot run ssh").
       openssh
       util-linux
-      config.services.postgresql.package
     ];
     text = ''
       REPO=${lib.escapeShellArg repo}
-      WORKFLOWS="$REPO/workflows"
       BACKUPS="$REPO/backups"
 
       if [ ! -d "$REPO/.git" ]; then
@@ -54,7 +49,7 @@ let
         exit 1
       fi
 
-      mkdir -p "$WORKFLOWS" "$BACKUPS"
+      mkdir -p "$BACKUPS"
       WORK=$(mktemp -d)
       trap 'rm -rf "$WORK"' EXIT
 
@@ -73,52 +68,7 @@ let
         echo "  + $(basename "$out")"
       }
 
-      # ---- 1. Workflow JSON exports -------------------------------------
-      # Read straight from PostgreSQL rather than the n8n REST API, so this
-      # needs no API token and cannot break when a token is rotated. The
-      # selected fields and the slug rules match rev-ops/backup.sh exactly, so
-      # filenames stay stable and restore.sh keeps working unchanged.
-      echo "Exporting workflows from PostgreSQL..."
-      runuser -u postgres -- psql -d n8n -At -F'|' \
-        -c 'select id, name from workflow_entity where "isArchived" = false order by name' \
-        > "$WORK/list"
-
-      # Read the list on fd 3, not stdin: the loop body shells out to psql and
-      # git, and a child inheriting stdin would eat the remaining rows.
-      count=0
-      while IFS='|' read -r -u 3 id name; do
-        [ -n "$id" ] || continue
-        slug=$(printf '%s' "$name" \
-          | tr '[:upper:]' '[:lower:]' \
-          | sed 's/[^a-z0-9]/-/g; s/--*/-/g; s/^-//; s/-$//')
-        runuser -u postgres -- psql -d n8n -At \
-          -c "select json_build_object(
-                'id', id, 'name', name, 'active', active,
-                'nodes', nodes, 'connections', connections,
-                'settings', settings, 'staticData', \"staticData\",
-                'pinData', \"pinData\", 'meta', meta)
-              from workflow_entity where id = '$id'" \
-          | jq -S . > "$WORKFLOWS/$slug.json"
-        echo "  ✓ $name → $slug.json"
-        count=$((count + 1))
-      done 3< "$WORK/list"
-      echo "Exported $count workflows."
-
-      # ---- 2. n8n database dump -----------------------------------------
-      # Workflow JSON does not carry credential records; this does, which is
-      # what makes the agenix-held encryption key worth having. execution_data
-      # is 98% of the database (1.07 GB of the 1.09 GB) and is pure history —
-      # schema is kept, rows are dropped.
-      echo "Dumping n8n database..."
-      runuser -u postgres -- pg_dump -d n8n \
-        --exclude-table-data='execution_data' \
-        --exclude-table-data='execution_entity' \
-        --exclude-table-data='insights_by_period' \
-        > "$WORK/n8n.sql"
-      gzip -9nc "$WORK/n8n.sql" > "$WORK/n8n.sql.gz"
-      encrypt_if_changed "$WORK/n8n.sql.gz" "$BACKUPS/n8n-db.sql.gz.age"
-
-      # ---- 3. Home Assistant state --------------------------------------
+      # ---- 1. Home Assistant state --------------------------------------
       # .storage is the irreplaceable part: the login, the UniFi Protect
       # config entry (which is where the Protect credentials actually live —
       # secrets.yaml was never created), and the entity registry that makes
@@ -138,7 +88,7 @@ let
         encrypt_if_changed "$WORK/hass.tar.gz" "$BACKUPS/home-assistant.tar.gz.age"
       fi
 
-      # ---- 4. Credential inventory ---------------------------------------
+      # ---- 2. Credential inventory ---------------------------------------
       # secrets.md is gitignored, which is correct — but it is also the one
       # file RECOVERY.md lists as a prerequisite, so in plaintext-only form it
       # was the gap in an otherwise complete plan. Encrypted, it can travel.
@@ -146,12 +96,12 @@ let
         encrypt_if_changed "$REPO/secrets.md" "$BACKUPS/secrets.md.age"
       fi
 
-      # ---- 5. Commit and push --------------------------------------------
-      chown -R ${user}:users "$WORKFLOWS" "$BACKUPS"
+      # ---- 3. Commit and push --------------------------------------------
+      chown -R ${user}:users "$BACKUPS"
 
       # Explicit paths, never `add -A`: the checkout carries untracked network
       # diagrams and a gitignored secrets.md that must not be swept in.
-      runuser -u ${user} -- git -C "$REPO" add workflows backups
+      runuser -u ${user} -- git -C "$REPO" add backups
 
       if runuser -u ${user} -- git -C "$REPO" diff --cached --quiet; then
         echo "No changes to commit."
@@ -173,15 +123,15 @@ let
 in
 {
   # ========================================
-  # GTM / Home Assistant backups
+  # Home Assistant backups
   # ========================================
   # Everything on this host that `nixos-rebuild` cannot recreate, pushed to a
   # second site nightly.
   #
-  # Why it exists: the n8n workflows were exported by hand via
-  # rev-ops/backup.sh, so the off-box copy was only as fresh as the last time
-  # someone remembered to run it (last run 2026-06-26, found 2026-08-31).
-  # Home Assistant's state was not covered at all.
+  # n8n was retired on 2026-12-22 (ATL-428). Its last workflow exports and
+  # database dump stay in rev-ops (workflows/, backups/n8n-db.sql.gz.age).
+  # Reading the credentials in that dump needs n8n-encryption-key.age from
+  # nix-secrets, so keep that file.
   #
   # Restore path: RECOVERY.md in the rev-ops repo.
   #
@@ -191,21 +141,19 @@ in
   # but must be re-pointed at whatever replaces it.
 
   systemd.services.gtm-backup = {
-    description = "Back up n8n workflows and Home Assistant state to rev-ops";
-    # Both sources must be up, or the run is pointless.
-    after = [ "postgresql.service" "network-online.target" ];
+    description = "Back up Home Assistant state to rev-ops";
+    after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
     serviceConfig = {
       Type = "oneshot";
       ExecStart = lib.getExe backupScript;
-      # Root: reads /var/lib/hass, drops to postgres for the dump and to
-      # ${user} for git (whose SSH key is what GitHub already trusts).
+      # Root: reads /var/lib/hass and drops to ${user} for git (whose SSH key is what GitHub already trusts).
       User = "root";
     };
   };
 
   systemd.timers.gtm-backup = {
-    description = "Nightly GTM and Home Assistant backup";
+    description = "Nightly Home Assistant backup";
     wantedBy = [ "timers.target" ];
     timerConfig = {
       OnCalendar = "*-*-* 03:30:00";

@@ -23,8 +23,8 @@ in
     # Home Assistant for camera monitoring and automation
     ../../../modules/nixos/home-assistant.nix
 
-    # n8n workflow automation for GTM pipeline
-    ../../../modules/nixos/n8n.nix
+    # fail2ban: ban repeated failed SSH logins
+    ../../../modules/nixos/fail2ban.nix
 
     # Jenkins overflow/fallback SSH build agent launched by felix's controller (ATL-495).
     # Note: old standalone Jenkins controller (jenkins.nix) retired after cutover to felix.
@@ -34,14 +34,14 @@ in
     ../../../modules/nixos/appimage-host.nix
 
     # Nightly off-box backup of the state nixos-rebuild cannot recreate
-    # (n8n workflows + database, Home Assistant .storage).
+    # (Home Assistant .storage).
     ../../../modules/nixos/backups.nix
 
     # sftp-only target for felix's nightly restic backup (/srv/restic/felix)
     ../../../modules/nixos/restic-target.nix
 
     # agenix for garfield's non-reproducible system secrets
-    # (n8n encryption key, GitHub runner registration).
+    # (GitHub runner registration).
     agenix.nixosModules.default
     ../../../modules/nixos/garfield-secrets.nix
 
@@ -160,7 +160,7 @@ in
       # are SSH/rsync-bound and finish in under 15 minutes.
       deployRunnerCount = 1;
       # Memory caps (ATL-331). The box has 15 GiB and also runs the Jenkins
-      # full suite (Jenkins JVM ~1.4 GiB + 4 Pest workers + MariaDB), n8n,
+      # full suite (Jenkins JVM ~1.4 GiB + 4 Pest workers + MariaDB),
       # Home Assistant and KDE, which together need ~6 GiB. PHPStan alone runs
       # 4 workers at up to ~1.6 GiB each, so two unbounded lint jobs used to
       # take ~6 GiB on top of that and OOM-kill processes (10 kills in 36h on
@@ -198,7 +198,7 @@ in
       sddm.enable = true;
       # No auto-login on the server (off since 2026-09-11). With it on, a
       # keyboard plugged into this box landed in a wheel session — and this
-      # host runs Jenkins, n8n and Home Assistant. Nothing here depends on a
+      # host runs CI jobs and Home Assistant. Nothing here depends on a
       # graphical session: the nightly backup runs as root and uses the SSH key
       # file, Emacs is a system service, and systemd.nix's user services are
       # not imported on this host.
@@ -228,7 +228,7 @@ in
     openssh = {
       enable = true;
       openFirewall = false;
-      # Keys only. fail2ban (n8n.nix) still watches sshd, but there is nothing
+      # Keys only. fail2ban (fail2ban.nix) still watches sshd, but there is nothing
       # for it to brute-force once passwords are off.
       settings = {
         PasswordAuthentication = false;

@@ -18,7 +18,7 @@ It is published as a working example of how a multi-machine flake can be organiz
 | Host | Platform | Role |
 |---|---|---|
 | `felix` | NixOS (`x86_64-linux`, KDE Plasma 6 on Wayland) | Primary desktop workstation. Also runs always-on development services, a Jenkins controller, nightly restic backups and unattended nightly updates. |
-| `garfield` | NixOS (`x86_64-linux`) | Home server: Home Assistant, n8n, a GitHub Actions runner, a Jenkins build agent and the restic backup target for felix. |
+| `garfield` | NixOS (`x86_64-linux`) | Home server: Home Assistant, a GitHub Actions runner, a Jenkins build agent and the restic backup target for felix. |
 | `darwin` | macOS (`aarch64-darwin` and `x86_64-darwin`) | MacBook Pro. |
 
 ## Layout
