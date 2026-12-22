@@ -159,6 +159,10 @@
     {
       devShells = forAllSystems devShell;
       apps = nixpkgs.lib.genAttrs linuxSystems mkLinuxApps // nixpkgs.lib.genAttrs darwinSystems mkDarwinApps;
+      checks.x86_64-linux.jenkins-wow-resume = import ./checks/jenkins-wow-resume.nix {
+        pkgs = nixpkgs.legacyPackages.x86_64-linux;
+        felix = felixHost.config;
+      };
       darwinConfigurations = nixpkgs.lib.genAttrs darwinSystems (system:
         darwin.lib.darwinSystem {
           inherit system;

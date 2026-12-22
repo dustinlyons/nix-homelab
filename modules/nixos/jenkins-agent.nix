@@ -36,6 +36,9 @@ let
 
   # Manual + WoW-launcher CLI helper to pause/resume this Jenkins agent with zero polling.
   # Usage: jenkins-agent-ctl off [reason] | on [--if-wow] | status
+  # `on --if-wow` lifts only the pause the WoW launcher set, and only once no game
+  # process is left: ExecStopPost also runs when the watcher crashes mid-game.
+  # Covered by checks/jenkins-wow-resume.nix.
   agentCtl = pkgs.writeShellScriptBin "jenkins-${cfg.agentName}" ''
     set -euo pipefail
     cmd="''${1:-status}"
@@ -77,6 +80,19 @@ let
       fi
     }
 
+    # Wine sets each process name to its .exe basename. pgrep matches nothing for
+    # patterns over 15 characters, hence two short ones. Any answer other than
+    # "no match" (exit 1) counts as running, so an error never lifts the pause.
+    wow_running() {
+      local pattern rc
+      for pattern in 'wowb?.exe' 'wowclassic.exe'; do
+        rc=0
+        ${pkgs.procps}/bin/pgrep -xi "$pattern" >/dev/null || rc=$?
+        [ "$rc" -eq 1 ] || return 0
+      done
+      return 1
+    }
+
     case "$cmd" in
       status)
         if [ "$temp_offline" = "true" ]; then
@@ -110,8 +126,14 @@ let
         if [ "$temp_offline" != "true" ]; then
           exit 0
         fi
-        if [ "''${1:-}" = "--if-wow" ] && [ "$current_reason" != "$wow_reason" ]; then
-          exit 0
+        if [ "''${1:-}" = "--if-wow" ]; then
+          if [ "$current_reason" != "$wow_reason" ]; then
+            exit 0
+          fi
+          if wow_running; then
+            echo "${cfg.agentName}: WoW is still running; leaving the pause in place"
+            exit 0
+          fi
         fi
         crumb="$(fetch_crumb)"
         if [ -n "$crumb" ]; then
