@@ -137,7 +137,8 @@
       "services/plasma-manager-commands.desktop"."shot-copy" = "Meta+Shift+S";
       "services/plasma-manager-commands.desktop"."shot-save" = "Meta+Ctrl+S";
 
-      # Free Meta+Shift+S from Spectacle's own region capture
+      # Reserve Meta+Shift+S for shot copy across Spectacle versions.
+      "services/org.kde.spectacle.desktop"."_launch" = "Print";
       "services/org.kde.spectacle.desktop"."RectangularRegionScreenShot" = "none";
       
     };
