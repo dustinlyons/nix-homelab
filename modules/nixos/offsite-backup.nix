@@ -2,8 +2,8 @@
 
 # Nightly encrypted restic backups of felix's home directory to two places:
 #
-#   garfield  sftp to the `restic` user on garfield (/srv/restic/felix), LAN,
-#             fast restores. garfield's side is modules/nixos/restic-target.nix.
+#   garfield  (paused, see `repos` below) sftp to the `restic` user on garfield
+#             (/srv/restic/felix), LAN, fast restores. garfield's side is modules/nixos/restic-target.nix.
 #   gcs       Google Cloud Storage via restic's native `gs:` backend. The
 #             offsite copy.
 #
@@ -46,7 +46,13 @@ let
   conf = "/etc/restic";
   dumps = "${home}/.local/state/db-dumps";
   maxAgeHours = 36;
-  repos = [ "garfield" "gcs" ];
+  # garfield is paused as of 2026-12-22: its failing RAM is the likely cause of
+  # corrupt data found in that repository. After the RAM is replaced and memtest
+  # passes, add "garfield" back here; the job then creates a new repository if
+  # /srv/restic/felix is empty. This list controls the backup job, the freshness
+  # check and the restore test.
+  repos = [ "gcs" ];
+  garfieldEnabled = lib.elem "garfield" repos;
 
   # Consistent copies of the live databases, taken before each backup. Runs as
   # root and drops to ${user}, who owns the MariaDB sockets and margin.db.
@@ -186,6 +192,7 @@ let
   # is what catches a job that silently stops running.
   freshness = pkgs.writeShellApplication {
     name = "restic-freshness";
+    excludeShellChecks = [ "SC2043" ]; # `repos` may hold a single entry
     runtimeInputs = with pkgs; [ coreutils jq ];
     text = ''
       now=$(date +%s)
@@ -230,6 +237,7 @@ let
   # scratch directory and checks they are complete and readable.
   restoreTest = pkgs.writeShellApplication {
     name = "restic-restore-test";
+    excludeShellChecks = [ "SC2043" ]; # `repos` may hold a single entry
     runtimeInputs = with pkgs; [ coreutils sqlite gnugrep ];
     text = ''
       scratch=$(mktemp -d /var/tmp/restic-restore-test.XXXXXX)
@@ -306,7 +314,7 @@ in
   };
 
   services.restic.backups = {
-    garfield = backup // {
+    garfield = lib.mkIf garfieldEnabled (backup // {
       repository = "sftp:restic@garfield:/srv/restic/felix";
       extraOptions = [
         "sftp.command='ssh restic@garfield -i /etc/ssh/ssh_host_ed25519_key -o BatchMode=yes -s sftp'"
@@ -316,7 +324,7 @@ in
         RandomizedDelaySec = "15m";
         Persistent = true; # runs at next boot if felix was off
       };
-    };
+    });
 
     gcs = backup // {
       repositoryFile = "${conf}/gcs-repository";
@@ -339,9 +347,9 @@ in
     services = {
       # Until the credentials exist the timers fire and the units are skipped,
       # instead of failing every night.
-      restic-backups-garfield = lib.recursiveUpdate onFailure {
+      restic-backups-garfield = lib.mkIf garfieldEnabled (lib.recursiveUpdate onFailure {
         unitConfig.ConditionPathExists = [ "${conf}/password" ];
-      };
+      });
       restic-backups-gcs = lib.recursiveUpdate onFailure {
         unitConfig.ConditionPathExists = [
           "${conf}/password"
