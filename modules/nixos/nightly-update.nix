@@ -1,7 +1,8 @@
 { config, pkgs, user, ... }:
 
 # Nightly unattended NixOS flake update for `felix`:
-#   1. Verifies ~/src/nix-homelab is clean and on `main` (skips if WIP exists).
+#   1. Verifies ~/src/nix-homelab is clean and on `main` (otherwise
+#      notifies the desktop and skips).
 #   2. Drops to `dustin` to run `nix flake update` + `nix flake prefetch-inputs`.
 #   3. Test-builds `.#<host>` in a temp dir BEFORE committing. If build fails,
 #      reverts `flake.lock` (when changed), notifies the desktop, and exits without
@@ -77,6 +78,7 @@ let
 
       if [ ! -d "${repo}/.git" ]; then
         echo "Repo not found at ${repo}; skipping."
+        notify critical "NixOS nightly update skipped" "Repo not found at ${repo}."
         exit 0
       fi
 
@@ -85,11 +87,13 @@ let
       branch="$(as_user git rev-parse --abbrev-ref HEAD)"
       if [ "$branch" != "main" ]; then
         echo "Skipping nightly update: repo is on branch '$branch' (expected 'main')."
+        notify critical "NixOS nightly update skipped" "${repo} is on branch '$branch', not 'main'."
         exit 0
       fi
 
       if [ -n "$(as_user git status --porcelain --untracked-files=no)" ]; then
         echo "Skipping nightly update: tracked working tree changes present in ${repo}."
+        notify critical "NixOS nightly update skipped" "Uncommitted changes in ${repo}. Commit or stash them, then run: sudo systemctl start nixos-nightly-update"
         exit 0
       fi
 
