@@ -272,90 +272,92 @@ in
       optionals (!cfg.sshMode) [ agentCtl ]
       ++ optionals cfg.sshMode agentPackages;
 
-    systemd.tmpfiles.rules =
-      optionals (!cfg.sshMode) [ "d /etc/jenkins-agent 0750 root ${agentGroup} -" ]
-      ++ [ "d ${cfg.workDir} 0750 ${agentUser} ${agentGroup} -" ];
+    systemd = {
+      tmpfiles.rules =
+        optionals (!cfg.sshMode) [ "d /etc/jenkins-agent 0750 root ${agentGroup} -" ]
+        ++ [ "d ${cfg.workDir} 0750 ${agentUser} ${agentGroup} -" ];
 
-    systemd.tmpfiles.settings = optionalAttrs (cfg.snapshotsDir != null) {
-      "10-conductly-snapshots".${cfg.snapshotsDir}.d = {
-        user = "root";
-        group = "conductly-snapshots";
-        mode = "0750";
+      tmpfiles.settings = optionalAttrs (cfg.snapshotsDir != null) {
+        "10-conductly-snapshots".${cfg.snapshotsDir}.d = {
+          user = "root";
+          group = "conductly-snapshots";
+          mode = "0750";
+        };
       };
-    };
 
-    # Ensure the Docker bridge network Conductly's Jenkinsfiles expect (`lab-net`) exists.
-    systemd.services.jenkins-agent-docker-network = {
-      description = "Ensure lab-net Docker bridge exists for Jenkins builds";
-      after = [ "docker.service" ];
-      wants = [ "docker.service" ];
-      wantedBy = [ "multi-user.target" ];
-      serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
-        ExecStart = pkgs.writeShellScript "ensure-jenkins-lab-net" ''
+      # Ensure the Docker bridge network Conductly's Jenkinsfiles expect (`lab-net`) exists.
+      services.jenkins-agent-docker-network = {
+        description = "Ensure lab-net Docker bridge exists for Jenkins builds";
+        after = [ "docker.service" ];
+        wants = [ "docker.service" ];
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStart = pkgs.writeShellScript "ensure-jenkins-lab-net" ''
+            set -euo pipefail
+            if ! ${pkgs.docker}/bin/docker network inspect lab-net >/dev/null 2>&1; then
+              ${pkgs.docker}/bin/docker network create \
+                --driver bridge \
+                --subnet 172.18.0.0/24 \
+                lab-net
+            fi
+          '';
+        };
+      };
+
+      services.jenkins-agent = mkIf (!cfg.sshMode) {
+        description = "Jenkins inbound WebSocket agent (${cfg.agentName})";
+        after = [ "network-online.target" "docker.service" "jenkins-agent-docker-network.service" ]
+          ++ optional config.services.jenkins.enable "jenkins.service";
+        wants = [ "network-online.target" "docker.service" "jenkins-agent-docker-network.service" ];
+        wantedBy = [ "multi-user.target" ];
+
+        unitConfig = {
+          ConditionPathExists = cfg.secretFile;
+        };
+
+        path = agentPackages;
+
+        script = ''
           set -euo pipefail
-          if ! ${pkgs.docker}/bin/docker network inspect lab-net >/dev/null 2>&1; then
-            ${pkgs.docker}/bin/docker network create \
-              --driver bridge \
-              --subnet 172.18.0.0/24 \
-              lab-net
+          jar="${cfg.workDir}/agent.jar"
+          tmp_jar="${cfg.workDir}/agent.jar.tmp"
+
+          # Refresh agent.jar from the controller so remoting stays in sync with Jenkins upgrades.
+          if curl -fsSL --connect-timeout 10 --max-time 60 "${cfg.controllerUrl}/jnlpJars/agent.jar" -o "$tmp_jar"; then
+            mv -f "$tmp_jar" "$jar"
+          else
+            rm -f "$tmp_jar"
+            if [ ! -s "$jar" ]; then
+              echo "Failed to download agent.jar from ${cfg.controllerUrl} and no cached copy exists" >&2
+              exit 1
+            fi
           fi
+
+          exec java -Xmx512m -jar "$jar" \
+            -url "${cfg.controllerUrl}" \
+            -webSocket \
+            -name "${cfg.agentName}" \
+            -secret @"${cfg.secretFile}" \
+            -workDir "${cfg.workDir}"
         '';
-      };
-    };
 
-    systemd.services.jenkins-agent = mkIf (!cfg.sshMode) {
-      description = "Jenkins inbound WebSocket agent (${cfg.agentName})";
-      after = [ "network-online.target" "docker.service" "jenkins-agent-docker-network.service" ]
-        ++ optional config.services.jenkins.enable "jenkins.service";
-      wants = [ "network-online.target" "docker.service" "jenkins-agent-docker-network.service" ];
-      wantedBy = [ "multi-user.target" ];
-
-      unitConfig = {
-        ConditionPathExists = cfg.secretFile;
-      };
-
-      path = agentPackages;
-
-      script = ''
-        set -euo pipefail
-        jar="${cfg.workDir}/agent.jar"
-        tmp_jar="${cfg.workDir}/agent.jar.tmp"
-
-        # Refresh agent.jar from the controller so remoting stays in sync with Jenkins upgrades.
-        if curl -fsSL --connect-timeout 10 --max-time 60 "${cfg.controllerUrl}/jnlpJars/agent.jar" -o "$tmp_jar"; then
-          mv -f "$tmp_jar" "$jar"
-        else
-          rm -f "$tmp_jar"
-          if [ ! -s "$jar" ]; then
-            echo "Failed to download agent.jar from ${cfg.controllerUrl} and no cached copy exists" >&2
-            exit 1
-          fi
-        fi
-
-        exec java -Xmx512m -jar "$jar" \
-          -url "${cfg.controllerUrl}" \
-          -webSocket \
-          -name "${cfg.agentName}" \
-          -secret @"${cfg.secretFile}" \
-          -workDir "${cfg.workDir}"
-      '';
-
-      serviceConfig = {
-        User = agentUser;
-        Group = agentGroup;
-        WorkingDirectory = cfg.workDir;
-        Restart = "always";
-        RestartSec = "10s";
-        OOMScoreAdjust = cfg.oomScoreAdj;
-      }
-      // optionalAttrs (cfg.cpuQuota != null) { CPUQuota = cfg.cpuQuota; }
-      // optionalAttrs (cfg.memoryHigh != null) { MemoryHigh = cfg.memoryHigh; }
-      // optionalAttrs (cfg.memoryMax != null) { MemoryMax = cfg.memoryMax; }
-      // optionalAttrs (cfg.snapshotsDir != null) {
-        TemporaryFileSystem = [ "/var/lib/jenkins:ro" ];
-        BindReadOnlyPaths = [ "${cfg.snapshotsDir}:/var/lib/jenkins/conductly-snapshots" ];
+        serviceConfig = {
+          User = agentUser;
+          Group = agentGroup;
+          WorkingDirectory = cfg.workDir;
+          Restart = "always";
+          RestartSec = "10s";
+          OOMScoreAdjust = cfg.oomScoreAdj;
+        }
+        // optionalAttrs (cfg.cpuQuota != null) { CPUQuota = cfg.cpuQuota; }
+        // optionalAttrs (cfg.memoryHigh != null) { MemoryHigh = cfg.memoryHigh; }
+        // optionalAttrs (cfg.memoryMax != null) { MemoryMax = cfg.memoryMax; }
+        // optionalAttrs (cfg.snapshotsDir != null) {
+          TemporaryFileSystem = [ "/var/lib/jenkins:ro" ];
+          BindReadOnlyPaths = [ "${cfg.snapshotsDir}:/var/lib/jenkins/conductly-snapshots" ];
+        };
       };
     };
   };

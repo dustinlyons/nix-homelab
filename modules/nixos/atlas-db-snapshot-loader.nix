@@ -637,12 +637,6 @@ in
   users.users.${user}.extraGroups = [ sharedSnapshotGroup ];
   services.jenkins.extraGroups = lib.mkIf config.services.jenkins.enable [ sharedSnapshotGroup ];
 
-  systemd.tmpfiles.settings."10-conductly-snapshots".${sharedSnapshotDir}.d = {
-    user = "root";
-    group = sharedSnapshotGroup;
-    mode = "0750";
-  };
-
   # Narrow, zero-argument NOPASSWD rules so Dustin and Atlas's `/product/environments`
   # refresh control can trigger sanitized snapshot refreshes without ever accessing
   # the root-only GCS backup key or raw dump files.
@@ -670,36 +664,44 @@ in
     }
   ];
 
-  systemd.services.atlas-db-snapshot-refresh = {
-    description = "Download newest Conductly production DB backup from GCS, sanitize, and swap into local MariaDB";
-    after = [ "network-online.target" ];
-    wants = [ "network-online.target" ];
-    unitConfig.ConditionPathExists = gcsKeyPath;
-    serviceConfig = baseServiceConfig;
-  };
+  systemd = {
+    tmpfiles.settings."10-conductly-snapshots".${sharedSnapshotDir}.d = {
+      user = "root";
+      group = sharedSnapshotGroup;
+      mode = "0750";
+    };
 
-  systemd.services.atlas-db-snapshot-refresh-force = {
-    description = "Force-reload newest Conductly production DB backup from GCS, sanitize, and swap into local MariaDB";
-    after = [ "network-online.target" ];
-    wants = [ "network-online.target" ];
-    unitConfig.ConditionPathExists = gcsKeyPath;
-    environment.FORCE_REFRESH = "1";
-    serviceConfig = baseServiceConfig;
-  };
+    services.atlas-db-snapshot-refresh = {
+      description = "Download newest Conductly production DB backup from GCS, sanitize, and swap into local MariaDB";
+      after = [ "network-online.target" ];
+      wants = [ "network-online.target" ];
+      unitConfig.ConditionPathExists = gcsKeyPath;
+      serviceConfig = baseServiceConfig;
+    };
 
-  systemd.timers.atlas-db-snapshot-refresh = {
-    description = "Refresh sanitized local Conductly DB snapshot from GCS 3x/day";
-    wantedBy = [ "timers.target" ];
-    timerConfig = {
-      # 15 minutes after Conductly's 05:00, 12:00, and 17:00 America/New_York backups.
-      OnCalendar = [
-        "*-*-* 05:15:00 America/New_York"
-        "*-*-* 12:15:00 America/New_York"
-        "*-*-* 17:15:00 America/New_York"
-      ];
-      Persistent = true;
-      RandomizedDelaySec = "2m";
-      Unit = "atlas-db-snapshot-refresh.service";
+    services.atlas-db-snapshot-refresh-force = {
+      description = "Force-reload newest Conductly production DB backup from GCS, sanitize, and swap into local MariaDB";
+      after = [ "network-online.target" ];
+      wants = [ "network-online.target" ];
+      unitConfig.ConditionPathExists = gcsKeyPath;
+      environment.FORCE_REFRESH = "1";
+      serviceConfig = baseServiceConfig;
+    };
+
+    timers.atlas-db-snapshot-refresh = {
+      description = "Refresh sanitized local Conductly DB snapshot from GCS 3x/day";
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        # 15 minutes after Conductly's 05:00, 12:00, and 17:00 America/New_York backups.
+        OnCalendar = [
+          "*-*-* 05:15:00 America/New_York"
+          "*-*-* 12:15:00 America/New_York"
+          "*-*-* 17:15:00 America/New_York"
+        ];
+        Persistent = true;
+        RandomizedDelaySec = "2m";
+        Unit = "atlas-db-snapshot-refresh.service";
+      };
     };
   };
 }

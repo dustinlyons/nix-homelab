@@ -53,7 +53,7 @@ in
     services.jenkins = {
       enable = true;
       listenAddress = "127.0.0.1";
-      port = cfg.port;
+      inherit (cfg) port;
       extraGroups = [ "docker" ];
 
       packages = [
