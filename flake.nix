@@ -191,5 +191,9 @@
         # Legacy platform-keyed aliases (kept for scripts/docs targeting .#x86_64-linux)
         x86_64-linux = felixHost;
       };
+      checks.x86_64-linux.dev-reaper = import ./checks/dev-reaper.nix {
+        pkgs = nixpkgs.legacyPackages.x86_64-linux;
+        felix = felixHost.config;
+      };
     };
 }
