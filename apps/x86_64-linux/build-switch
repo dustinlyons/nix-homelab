@@ -37,35 +37,18 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-# If host is specified, use it directly; otherwise match the running hostname
-# against known named hosts before falling back to the architecture alias.
+# Which host's configuration to build: --host names it, otherwise it is this
+# machine's hostname. There is no fallback to another host. nixos-rebuild
+# fails on a machine this flake does not describe.
 if [ -n "$HOST" ]; then
   FLAKE_TARGET="$HOST"
   echo -e "${YELLOW}Building for named host: $HOST${NC}"
+elif [ "$IS_REMOTE" -eq 1 ]; then
+  echo -e "${RED}--target-host needs --host <name>. Without it, $(hostname)'s configuration would be deployed to the remote machine.${NC}"
+  exit 1
 else
-  CURRENT_HOST=$(hostname 2>/dev/null || true)
-  case "$CURRENT_HOST" in
-    felix|garfield)
-      FLAKE_TARGET="$CURRENT_HOST"
-      echo -e "${YELLOW}Building for detected host: $FLAKE_TARGET${NC}"
-      ;;
-    *)
-      SYSTEM=$(uname -m)
-      case "$SYSTEM" in
-        x86_64)
-          FLAKE_TARGET="x86_64-linux"
-          ;;
-        aarch64)
-          FLAKE_TARGET="aarch64-linux"
-          ;;
-        *)
-          echo -e "${RED}Unsupported architecture: $SYSTEM${NC}"
-          exit 1
-          ;;
-      esac
-      echo -e "${YELLOW}Building for platform: $FLAKE_TARGET${NC}"
-      ;;
-  esac
+  FLAKE_TARGET=$(hostname)
+  echo -e "${YELLOW}Building for this host: $FLAKE_TARGET${NC}"
 fi
 
 echo -e "${YELLOW}Starting...${NC}"

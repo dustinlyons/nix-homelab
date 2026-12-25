@@ -188,12 +188,9 @@
         }
       );
       nixosConfigurations = {
-        # Named host configurations
+        # Keyed by hostname, which is how build-switch and nixos-rebuild pick one.
         felix = felixHost;
         garfield = mkNixosHost { hostModule = ./hosts/nixos/garfield; };
-
-        # Legacy platform-keyed aliases (kept for scripts/docs targeting .#x86_64-linux)
-        x86_64-linux = felixHost;
       };
     };
 }
