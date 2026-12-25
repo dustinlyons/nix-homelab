@@ -2,173 +2,132 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Repository Overview
+## Repository overview
 
-This is a cross-platform NixOS configuration repository supporting both macOS (via nix-darwin) and NixOS systems. It uses Nix Flakes exclusively and follows a modular architecture.
+One Nix flake that builds three machines from shared modules. README.md describes the layout and conventions. This file covers what you need to change the configuration safely.
 
-## System Environment
+| Host | Platform | Role | Host configuration |
+|---|---|---|---|
+| `felix` | NixOS, x86_64-linux | Primary desktop: KDE Plasma 6 on Wayland, always-on development services, Jenkins controller, nightly backups and updates | `hosts/nixos/felix/default.nix` |
+| `garfield` | NixOS, x86_64-linux | Home server: Home Assistant, GitHub Actions runners, Jenkins agent, AppImage file host | `hosts/nixos/garfield/default.nix` and `hardware-configuration.nix` |
+| MacBook Pro | macOS with nix-darwin | Laptop | `hosts/darwin/default.nix` |
 
-- **Display Server**: Wayland (not X11)
-- **Desktop Environment**: KDE Plasma 6
-- **Window Manager**: KWin (Wayland)
+felix imports the workstation baseline in `modules/nixos/workstation.nix`. garfield does not. It declares its own baseline in its host file, so a setting added to `workstation.nix` does not reach garfield.
 
-Important: When working with GUI applications, ensure Wayland compatibility. For example:
-- Use `rofi-wayland` instead of `rofi`
-- Check for Wayland-specific versions of applications
-- Some X11-only applications may need XWayland compatibility layer
+felix keeps one boot entry (`configurationLimit = 1`, because its EFI partition is 96 MB). A system that does not boot cannot be rolled back from the boot menu, so take care with kernel, bootloader and filesystem changes.
 
-## Key Commands
+## Desktop environment (felix)
 
-### Building and Switching Configurations
+- Display server: Wayland, not X11
+- Desktop: KDE Plasma 6 with KWin
 
-**NixOS (x86_64-linux):**
+Check that a GUI package works on Wayland before adding it. X11-only tools such as screenkey do not work in this session. Some X11 applications run through XWayland.
+
+## Commands
+
+### Build and switch
+
 ```bash
-# Build and switch to new configuration
+# Build and switch the machine you are on
 nix run .#build-switch
 
-# Build, switch, and restart Emacs daemon (use after Emacs config changes)
+# The same, then restart the Emacs daemon (NixOS)
 nix run .#build-switch-emacs
 
-# Install fresh system (without secrets)
-nix run .#install
+# Deploy garfield from felix
+nix run .#build-switch -- --host garfield --target-host garfield --sudo
 
-# Install fresh system (with secrets)
-nix run .#install-with-secrets
-
-# Clean up old generations and boot files (frees disk space)
-nix run .#clean
-```
-
-**Important:** 
-- After making changes to Nix configuration files, run `nix run .#build-switch`
-- After making changes to Emacs configuration (`modules/shared/config/emacs/config.org`), run `nix run .#build-switch-emacs`
-
-**macOS (x86_64-darwin):**
-```bash
-# Test build without switching
+# macOS only: build without switching, or roll back
 nix run .#build
-
-# Build and switch to new configuration
-nix run .#build-switch
-
-# Rollback to previous generation
 nix run .#rollback
 
-# Clean up old generations (frees disk space)
+# Delete generations older than 7 days and rebuild the boot entries
 nix run .#clean
 ```
 
-### Development Commands
+On NixOS these select `nixosConfigurations.<hostname>`. There is no fallback to another host, and `--target-host` is refused without `--host`.
+
+The switch needs sudo. When there is no terminal, sudo opens a KDE password dialog and waits for the user to type the password.
+
+### Check without switching
 
 ```bash
-# Update flake inputs
-nix flake update
-
-# Check flake
+# Evaluate felix and garfield and build the checks in checks/
 nix flake check
 
-# Format Nix files
-nixpkgs-fmt .
+# Build one host without activating it
+nixos-rebuild build --flake .#felix
 
-# Lint Nix code (runs in CI)
-statix check
+# The lint that CI runs
+nix run nixpkgs#statix -- check .
 ```
 
-## Architecture
+The files are not formatted with one formatter. Match the style around your change and do not reformat files you are not changing.
 
-### Directory Structure
-- `hosts/` - Host-specific configurations (darwin/default.nix for macOS, nixos/default.nix for NixOS)
-- `modules/` - Modular configuration components:
-  - `shared/` - Cross-platform configurations (packages, home-manager, fonts)
-  - `nixos/` - Linux-specific packages and configurations
-  - `darwin/` - macOS-specific packages and Homebrew integration
-- `overlays/` - Auto-loading Nix overlays (any .nix file here runs automatically)
-- `apps/` - Platform-specific build and deployment scripts
-- `templates/` - Starter templates for new users
+## Nightly update (felix)
 
-### Key Patterns
+`modules/nixos/nightly-update.nix` runs at 04:30. It updates `flake.lock` in a temporary worktree of `main`, test-builds felix, commits the lock to `main` and switches. What that means when you work here:
 
-1. **Module Inheritance**: Platform-specific modules extend shared configurations
-   ```nix
-   # Example from modules/nixos/packages.nix
-   packages = with pkgs; [
-     # Shared packages are inherited
-   ] ++ sharedPackages;
-   ```
+- It switches felix only when `~/src/nix-homelab` is on `main` with no uncommitted changes to tracked files. Otherwise it still commits the new lock, leaves the running system alone and sends a desktop notification. Commit finished work, and do branch work in a separate git worktree so that this checkout stays on `main`.
+- It skips the run when `flake.lock` itself has uncommitted changes.
+- It pushes its lock commit only when that is the only commit origin lacks, and only if garfield and the MacBook still evaluate against the new lock.
+- Run it by hand with `sudo systemctl start nixos-nightly-update`. Logs: `journalctl -u nixos-nightly-update -e`.
+- `checks/nightly-update.nix` runs the script against a scratch repository. After changing `modules/nixos/nightly-update/script.nix`, run `nix build .#checks.x86_64-linux.nightly-update -L`.
 
-2. **Auto-loading Overlays**: Drop any .nix file in `overlays/` and it loads automatically via:
-   ```nix
-   # modules/shared/default.nix
-   nixpkgs.overlays = import ../../overlays {inherit lib pkgs inputs outputs;};
-   ```
+## Working with this repository
 
-3. **Secrets Management**: Uses `agenix` for encrypted secrets
-   - Secrets defined in `hosts/{platform}/secrets/secrets.nix`
-   - Age keys in `hosts/{platform}/secrets/keys/`
+### New files must be tracked by git
 
-4. **Home Manager Integration**: User-level configurations in `modules/shared/home-manager.nix`
+Nix flakes only see files that git tracks. After creating any file (overlay, module, script), run `git add` on it before building. Otherwise the build fails as if the file did not exist.
 
-### Important Configuration Files
+### Adding packages
 
-- `flake.nix` - Main entry point defining inputs and system configurations
-- `hosts/nixos/default.nix` - NixOS system configuration (hostname: "felix")
-- `hosts/darwin/default.nix` - macOS system configuration
-- `modules/shared/packages.nix` - Cross-platform package definitions
-- `modules/shared/home-manager.nix` - Shell, editor, and tool configurations
+- Every machine: `modules/shared/packages.nix`
+- Both NixOS hosts, installed through Home Manager: `modules/nixos/packages.nix`
+- garfield only: `modules/nixos/garfield-packages.nix`
+- macOS only: `modules/darwin/packages.nix`, and `modules/darwin/casks.nix` for Homebrew casks
 
-## Working with This Repository
+### Overlays
 
-### CRITICAL: Git Tracking Requirement
-**IMPORTANT:** When creating ANY new file in this repository (overlays, modules, configurations, etc.), you MUST add it to git with `git add` before running `nix run .#build-switch`. Nix flakes only see files tracked by git, so untracked files will cause build failures. This applies to ALL files, not just overlays.
+`modules/shared/default.nix` loads every `.nix` file in `overlays/`. The same file excludes some overlays on some hosts (`excludeForHost`).
 
-### Adding Packages
-1. **Cross-platform packages**: Add to `modules/shared/packages.nix`
-2. **NixOS-only packages**: Add to `modules/nixos/packages.nix`
-3. **macOS-only packages**: Add to `modules/darwin/packages.nix`
-4. **Homebrew casks (macOS)**: Add to `modules/darwin/casks.nix`
+### Shell, git, tmux and terminal
 
-### Creating Overlays
-Create a new .nix file in `overlays/` directory. It will be automatically loaded.
+- Cross-platform: `modules/shared/home-manager.nix` (zsh, git, vim, Alacritty, tmux, ssh)
+- NixOS only: `modules/nixos/home-manager.nix`, with Plasma shortcuts and panels in `modules/nixos/kde-config.nix`
+- macOS only: `modules/darwin/home-manager.nix`
 
-### Modifying Shell Configuration
-Edit `modules/shared/home-manager.nix` for:
-- Zsh configuration and aliases
-- Git settings
-- Terminal emulator (Alacritty) configuration
-- Tmux settings
-- SSH configuration
+### Secrets
 
-### Editing Emacs Configuration
-The Emacs configuration is a literate Org-mode file at `modules/shared/config/emacs/config.org`. This file:
-- Contains all Emacs configuration in Org-mode code blocks
-- Is automatically tangled to `config.el` when building
-- Includes comprehensive documentation alongside the configuration
-- Supports adding new packages and customizations in the appropriate sections
+Secrets are encrypted with agenix. The `.age` files live in the private `nix-secrets` repository, which is the `secrets` flake input. This repository only names them:
 
-**Important:** When making changes to Emacs configuration:
-1. Edit `modules/shared/config/emacs/config.org`
-2. If adding a new package, also add it to `modules/shared/emacs.nix`
-3. Run `nix run .#build-switch` to rebuild the configuration
-4. Restart the Emacs daemon with: `emacsclient -e "(kill-emacs)"`
-5. The daemon will automatically restart when you next use Emacs
-6. **Update cheatsheets:** Check if the relevant cheatsheets in `/home/dustin/cheatsheets/` need to be updated with new keybindings or features (especially `emacs.md`)
+- `modules/shared/dot-secrets.nix`: the list deployed to `~/.secrets/` on every host
+- `modules/nixos/workstation-secrets.nix` (felix), `modules/nixos/garfield-secrets.nix` and `modules/darwin/secrets.nix`: the host-specific ones
 
-### System-specific Changes
-- **NixOS boot/kernel**: `hosts/nixos/default.nix`
-- **macOS system settings**: `hosts/darwin/default.nix`
-- **Disk partitioning (NixOS)**: `hosts/nixos/disk-config.nix`
+A name in `dot-secrets.nix` is deployed only once its `.age` file exists in the locked input, so run `nix flake update secrets` after adding a file to `nix-secrets`.
 
-## Testing Changes
+This repository is public. Never put a secret, a private address or a customer detail in it.
 
-Always test configuration changes before applying:
-1. Run `nix flake check` to validate the flake
-2. Use platform-specific build command to test
-3. Review changes before switching
+### Claude Code configuration
 
-## CI/CD
+`modules/shared/claude-config.nix` links `~/.claude/CLAUDE.md`, `settings.json`, `commands`, `hooks` and `skills` from the private `claude-config` flake input. Change them in that repository, not in `~/.claude`.
 
-GitHub Actions automatically:
-- Tests starter template builds
-- Runs statix linting on Nix code
-- Updates flake.lock weekly
-- Manages dependencies via Dependabot
+### Emacs
+
+The configuration is a literate Org file, `modules/shared/config/emacs/config.org`.
+
+- `init.el` loads `config.org` from this checkout when Emacs starts, through `~/.local/share/src/nix-homelab`. Emacs then writes the tangled `config.el` next to it. `config.el` is tracked, so commit it together with `config.org`.
+- After editing `config.org`, restart the daemon with `emacsclient -e "(kill-emacs)"`. No rebuild is needed.
+- A new package also goes in `modules/shared/emacs.nix`, and then needs `nix run .#build-switch-emacs`.
+- `init.el` is installed by Home Manager, so a change to it needs a rebuild.
+- When keybindings or features change, update the cheatsheets in `~/cheatsheets/` (`emacs.md` and the others).
+
+### System-specific changes
+
+- felix boot, kernel, filesystems and GPU: `hosts/nixos/felix/default.nix`
+- garfield: `hosts/nixos/garfield/default.nix`
+- macOS system settings: `hosts/darwin/default.nix`
+
+## CI
+
+GitHub Actions runs `statix check` on pushes and pull requests to `main` (`.github/workflows/lint.yml`). It cannot evaluate the hosts, because the `secrets` and `claude-config` inputs are private. The nightly update on felix is what builds felix and evaluates the other two hosts. Dependabot updates the actions that the workflow uses. Nothing in CI updates `flake.lock`.
