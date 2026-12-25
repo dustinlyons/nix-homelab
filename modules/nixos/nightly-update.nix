@@ -1,195 +1,39 @@
 { config, pkgs, user, ... }:
 
-# Nightly unattended NixOS flake update for `felix`:
-#   1. Verifies ~/src/nix-homelab is clean and on `main` (otherwise
-#      notifies the desktop and skips).
-#   2. Drops to `dustin` to run `nix flake update` + `nix flake prefetch-inputs`.
-#   3. Test-builds `.#<host>` in a temp dir BEFORE committing. If build fails,
-#      reverts `flake.lock` (when changed), notifies the desktop, and exits without
-#      touching the system.
-#   4. Compares the built `.#<host>` store path against `/run/current-system`. If
-#      `flake.lock` is unchanged and the built system matches `/run/current-system`,
-#      exits cleanly without switching.
-#   5. Commits `flake.lock` as `dustin` when it changed (never pushes), then runs
-#      `nixos-rebuild switch --flake .#<host>` as root whenever the built system
-#      differs from `/run/current-system`.
+# Nightly unattended NixOS flake update for felix. The script itself is
+# ./nightly-update/script.nix, and checks/nightly-update.nix runs it against a
+# scratch repository.
+#
+# It works in a temporary git worktree of main, so what is checked out or
+# uncommitted in ~/src/nix-homelab neither blocks the update nor gets built:
+#   1. Runs nix flake update and nix flake prefetch-inputs there, as dustin.
+#   2. Test-builds .#<host>. If that fails, nothing is committed and the
+#      system is not touched.
+#   3. Evaluates the other hosts (garfield, the MacBook) against the new
+#      flake.lock.
+#   4. Commits flake.lock and fast-forwards main to that commit, unless main
+#      moved during the run.
+#   5. Pushes that commit to origin when the other hosts evaluate and it is
+#      the only commit origin lacks. Other commits that are not on origin are
+#      never pushed.
+#   6. Switches to the built system when ~/src/nix-homelab is on main with no
+#      uncommitted changes. Otherwise the running system may come from the
+#      branch or the edits there, so it is left alone.
+#
+# The whole run is skipped only when flake.lock itself has uncommitted changes.
+# Every skip, failure and update is reported as a desktop notification.
 #
 # Run manually anytime:   sudo systemctl start nixos-nightly-update
 # View logs:              journalctl -u nixos-nightly-update -e
 let
-  host = config.networking.hostName;
-  repo = "/home/${user}/src/nix-homelab";
-
-  nightlyUpdate = pkgs.writeShellApplication {
-    name = "nixos-nightly-update";
-    runtimeInputs = with pkgs; [
-      coreutils
-      git
-      gnugrep
-      libnotify
-      nix
-      nixos-rebuild
-      openssh
-      util-linux
-    ];
-    text = ''
-      set -euo pipefail
-
-      exec 9>/run/nixos-nightly-update.lock
-      if ! flock -n 9; then
-        echo "Another nixos-nightly-update run is already in progress; exiting."
-        exit 0
-      fi
-
-      uid="$(id -u "${user}")"
-      user_home="/home/${user}"
-      ssh_sock=""
-      for candidate in \
-        "/run/user/$uid/gcr/ssh" \
-        "/run/user/$uid/ssh-agent.socket" \
-        "/run/user/$uid/openssh_agent" \
-        "/run/user/$uid/gnupg/S.gpg-agent.ssh"; do
-        if [ -S "$candidate" ]; then
-          ssh_sock="$candidate"
-          break
-        fi
-      done
-
-      as_user() {
-        local env_args=(
-          "HOME=$user_home"
-          "USER=${user}"
-          "XDG_RUNTIME_DIR=/run/user/$uid"
-          "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus"
-          "PATH=$PATH:/etc/profiles/per-user/${user}/bin:/run/current-system/sw/bin"
-        )
-        if [ -n "$ssh_sock" ]; then
-          env_args+=("SSH_AUTH_SOCK=$ssh_sock")
-        fi
-        runuser -u "${user}" -- env "''${env_args[@]}" "$@"
-      }
-
-      notify() {
-        local urgency="$1"
-        local title="$2"
-        local body="$3"
-        as_user notify-send --urgency="$urgency" --app-name="NixOS Update" "$title" "$body" || true
-      }
-
-      if [ ! -d "${repo}/.git" ]; then
-        echo "Repo not found at ${repo}; skipping."
-        notify critical "NixOS nightly update skipped" "Repo not found at ${repo}."
-        exit 0
-      fi
-
-      cd "${repo}"
-
-      branch="$(as_user git rev-parse --abbrev-ref HEAD)"
-      if [ "$branch" != "main" ]; then
-        echo "Skipping nightly update: repo is on branch '$branch' (expected 'main')."
-        notify critical "NixOS nightly update skipped" "${repo} is on branch '$branch', not 'main'."
-        exit 0
-      fi
-
-      if [ -n "$(as_user git status --porcelain --untracked-files=no)" ]; then
-        echo "Skipping nightly update: tracked working tree changes present in ${repo}."
-        notify critical "NixOS nightly update skipped" "Uncommitted changes in ${repo}. Commit or stash them, then run: sudo systemctl start nixos-nightly-update"
-        exit 0
-      fi
-
-      revert_lock() {
-        as_user git checkout -- flake.lock 2>/dev/null || true
-      }
-
-      build_dir="$(as_user mktemp -d /tmp/nixos-nightly-build.XXXXXX)"
-      trap 'rm -rf "$build_dir"' EXIT
-
-      lock_changed=0
-      echo "Running nix flake update in ${repo}..."
-      if ! as_user nix --extra-experimental-features 'nix-command flakes' flake update; then
-        revert_lock
-        notify critical "NixOS nightly update failed" "nix flake update failed; flake.lock reverted. See: journalctl -u nixos-nightly-update"
-        exit 1
-      fi
-
-      if ! as_user git diff --quiet -- flake.lock; then
-        lock_changed=1
-      else
-        echo "flake.lock unchanged; checking whether local main differs from /run/current-system..."
-      fi
-
-      echo "Prefetching flake inputs as ${user}..."
-      if ! as_user nix --extra-experimental-features 'nix-command flakes' flake prefetch-inputs; then
-        if [ "$lock_changed" -eq 1 ]; then
-          revert_lock
-          notify critical "NixOS nightly update failed" "flake prefetch-inputs failed; flake.lock reverted."
-        else
-          notify critical "NixOS nightly update failed" "flake prefetch-inputs failed. See: journalctl -u nixos-nightly-update"
-        fi
-        exit 1
-      fi
-
-      echo "Test-building .#${host}..."
-      if ! (cd "$build_dir" && as_user nixos-rebuild build --flake "${repo}#${host}"); then
-        if [ "$lock_changed" -eq 1 ]; then
-          revert_lock
-          notify critical "NixOS nightly build failed" "Build of .#${host} failed; flake.lock reverted. See: journalctl -u nixos-nightly-update"
-        else
-          notify critical "NixOS nightly build failed" "Build of .#${host} failed on main. See: journalctl -u nixos-nightly-update"
-        fi
-        exit 1
-      fi
-
-      if [ ! -e "$build_dir/result" ]; then
-        if [ "$lock_changed" -eq 1 ]; then
-          revert_lock
-        fi
-        notify critical "NixOS nightly build failed" "Build of .#${host} produced no result link. See: journalctl -u nixos-nightly-update"
-        exit 1
-      fi
-
-      built_system="$(readlink -f "$build_dir/result")"
-      current_system="$(readlink -f /run/current-system)"
-      today="$(date +%Y-%m-%d)"
-
-      if [ "$lock_changed" -eq 0 ] && [ "$built_system" = "$current_system" ]; then
-        echo "flake.lock unchanged and .#${host} already matches /run/current-system ($current_system); already up to date."
-        exit 0
-      fi
-
-      if [ "$lock_changed" -eq 1 ]; then
-        echo "Build succeeded! Committing flake.lock..."
-        as_user git add flake.lock
-        as_user git commit -m "chore: nightly flake update ($today)"
-      fi
-
-      if [ "$built_system" = "$current_system" ]; then
-        echo "flake.lock committed; .#${host} already matches /run/current-system ($current_system), skipping switch."
-        notify normal "NixOS flake.lock updated ($today)" "Flake inputs updated and committed; running system was already up to date."
-        exit 0
-      fi
-
-      echo "Switching to new generation (.#${host}: $current_system -> $built_system)..."
-      # Activate the system already built above rather than re-evaluating the flake
-      # as root: libgit2 refuses to open the dustin-owned repo as root ("not owned
-      # by current user"), which made `nixos-rebuild switch --flake` fail.
-      if ! { nix-env -p /nix/var/nix/profiles/system --set "$built_system" \
-             && "$built_system/bin/switch-to-configuration" switch; }; then
-        if [ "$lock_changed" -eq 1 ]; then
-          notify critical "NixOS nightly switch failed" "flake.lock committed, but nixos-rebuild switch failed. See: journalctl -u nixos-nightly-update"
-        else
-          notify critical "NixOS nightly switch failed" "nixos-rebuild switch failed for .#${host}. See: journalctl -u nixos-nightly-update"
-        fi
-        exit 1
-      fi
-
-      if [ "$lock_changed" -eq 1 ]; then
-        notify normal "NixOS updated ($today)" "Flake updated, committed, and switched to the new generation."
-      else
-        notify normal "NixOS updated ($today)" "Switched to new generation from local main."
-      fi
-      echo "Nightly update and switch completed successfully."
-    '';
+  nightlyUpdate = import ./nightly-update/script.nix {
+    inherit pkgs user;
+    host = config.networking.hostName;
+    repo = "/home/${user}/src/nix-homelab";
+    otherHosts = {
+      garfield = "nixosConfigurations.garfield.config.system.build.toplevel";
+      macbook = "darwinConfigurations.aarch64-darwin.system";
+    };
   };
 in
 {

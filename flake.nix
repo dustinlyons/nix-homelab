@@ -159,9 +159,14 @@
     {
       devShells = forAllSystems devShell;
       apps = nixpkgs.lib.genAttrs linuxSystems mkLinuxApps // nixpkgs.lib.genAttrs darwinSystems mkDarwinApps;
-      checks.x86_64-linux.jenkins-wow-resume = import ./checks/jenkins-wow-resume.nix {
-        pkgs = nixpkgs.legacyPackages.x86_64-linux;
-        felix = felixHost.config;
+      checks.x86_64-linux = {
+        jenkins-wow-resume = import ./checks/jenkins-wow-resume.nix {
+          pkgs = nixpkgs.legacyPackages.x86_64-linux;
+          felix = felixHost.config;
+        };
+        nightly-update = import ./checks/nightly-update.nix {
+          pkgs = nixpkgs.legacyPackages.x86_64-linux;
+        };
       };
       darwinConfigurations = nixpkgs.lib.genAttrs darwinSystems (system:
         darwin.lib.darwinSystem {
