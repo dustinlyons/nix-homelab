@@ -57,6 +57,8 @@
       "kwin"."Window Maximize" = "Meta+PgUp";
       "kwin"."Window Minimize" = ["Meta+H" "Meta+PgDown"];
       "kwin"."Window Operations Menu" = "Alt+F3";
+      # Untile or unmaximize. Its default key, Meta+Backspace, is Window Close here.
+      "kwin"."Window Restore" = "Meta+U";
 
       # Window Movement Between Desktops
       "kwin"."Window One Desktop Down" = "Meta+Ctrl+Shift+Down";
@@ -70,9 +72,18 @@
       # "kwin"."Window Quick Tile Right" = "Meta+Right";
       # "kwin"."Window Quick Tile Top" = "Meta+Up";
 
-      # Window Movement Between Screens
+      # Custom tiles (the layout under kwinrc Tiling below). The first press puts
+      # the window in the tile under it; the next moves it one tile over.
+      "kwin"."Window Custom Quick Tile Left" = "Meta+[";
+      "kwin"."Window Custom Quick Tile Right" = "Meta+]";
+
+      # Window to the next or previous desktop
       "kwin"."Window to Next Desktop" = "Meta+Shift+Right";
       "kwin"."Window to Previous Desktop" = "Meta+Shift+Left";
+
+      # Screens (monitors): move focus, or the active window, to the other one
+      "kwin"."Switch to Next Screen" = "Meta+O";
+      "kwin"."Window to Next Screen" = "Meta+Shift+O";
 
       # Zoom Controls
       "kwin"."view_actual_size" = "Meta+0";
@@ -117,11 +128,12 @@
       "plasmashell"."cycle-panels" = "Meta+Alt+P";
       "plasmashell"."show-on-mouse-pos" = "Meta+V";
 
-      # Activities
-      "plasmashell"."manage activities" = "Meta+Q";
-      "plasmashell"."next activity" = "Meta+A";
-      "plasmashell"."previous activity" = "Meta+Shift+A";
-      "plasmashell"."stop current activity" = "Meta+S";
+      # Activities are not used, so their default keys are released:
+      # Meta+Q, Meta+A, Meta+Shift+A and Meta+S.
+      "plasmashell"."manage activities" = "none";
+      "plasmashell"."next activity" = "none";
+      "plasmashell"."previous activity" = "none";
+      "plasmashell"."stop current activity" = "none";
       "plasmashell"."show dashboard" = "Ctrl+F12";
 
       # Application Launchers
@@ -176,6 +188,12 @@
       "krunnerrc"."Plugins"."krunner_konsoleprofilesEnabled" = false;
       "krunnerrc"."Plugins/Favorites"."plugins" = "krunner_sessions,krunner_powerdevil,krunner_services,krunner_systemsettings";
 
+      # Clipboard history (Meta+V); the default keeps 20 entries
+      "klipperrc"."General"."MaxClipItems" = 100;
+
+      # No file indexing
+      "baloofilerc"."Basic Settings"."Indexing-Enabled" = false;
+
       # Screen lock settings
       "kscreenlockerrc"."Daemon"."Timeout" = 15;
       "kscreenlockerrc"."Greeter"."WallpaperPlugin" = "org.kde.color";
@@ -203,6 +221,11 @@
       "kwinrc"."Plugins"."diminactiveEnabled" = true;
       "kwinrc"."Plugins"."sheetEnabled" = true;
 
+      # Switching virtual desktops only changes the primary screen. Windows on
+      # the other screen are kept on every desktop (KWin script shipped with
+      # kdeplasma-addons).
+      "kwinrc"."Plugins"."virtualdesktopsonlyonprimaryEnabled" = true;
+
       # Desktop change OSD
       "kwinrc"."Script-desktopchangeosd"."TextOnly" = true;
 
@@ -228,9 +251,9 @@
       "kcminputrc"."Libinput/1133/16514/Logitech MX Master 3"."NaturalScroll" = false;
       "kcminputrc"."Libinput/1133/16514/Logitech MX Master 3"."ScrollFactor" = 3;
 
-      # KDE service settings
-      "kded5rc"."Module-browserintegrationreminder"."autoload" = false;
-      "kded5rc"."Module-device_automounter"."autoload" = false;
+      # KDE service settings (Plasma 6 reads kded6rc, not kded5rc)
+      "kded6rc"."Module-browserintegrationreminder"."autoload" = false;
+      "kded6rc"."Module-device_automounter"."autoload" = false;
 
       # Locale settings
       "plasma-localerc"."Formats"."LANG" = "en_US.UTF-8";
@@ -238,6 +261,52 @@
       # Trash confirmation
       "kiorc"."Confirmations"."ConfirmEmptyTrash" = false;
     };
+
+    # Hide the pointer while typing; it comes back when the mouse moves.
+    kwin.effects.hideCursor = {
+      enable = true;
+      hideOnTyping = true;
+      hideOnInactivity = 0; # never
+    };
+
+    # plasma-manager rewrites kwinrulesrc from this list on every activation. A
+    # rule made in System Settings is saved but lasts only until the next
+    # rebuild, so add it here to keep it. `screen` counts displays in priority
+    # order: 0 is the primary.
+    window-rules = [
+      {
+        description = "Cheatsheet Viewer Position and Size";
+        match = {
+          window-class = { value = "alacritty cheatsheet-viewer"; type = "exact"; match-whole = true; };
+          window-types = [ "normal" ];
+        };
+        apply = {
+          position = { value = "2351,0"; apply = "initially"; };
+          size = { value = "988,1100"; apply = "force"; };
+        };
+      }
+      {
+        description = "Steam game on ultrawide (DP-3)";
+        match = {
+          window-class = { value = "steam_app_3212376421"; type = "exact"; match-whole = false; };
+          window-types = [ "normal" ];
+        };
+        apply = {
+          acceptfocus = { value = true; apply = "force"; };
+          fsplevel = { value = 0; apply = "force"; };
+          screen = { value = 0; apply = "force"; };
+        };
+      }
+      {
+        # Opens them there; they can still be moved afterwards.
+        description = "Slack and Discord open on the second screen";
+        match = {
+          window-class = { value = "(?i)^(slack|discord)$"; type = "regex"; match-whole = false; };
+          window-types = [ "normal" ];
+        };
+        apply.screen = { value = 1; apply = "initially"; };
+      }
+    ];
 
     # Panel configuration (felix-style two-panel setup)
     panels = [

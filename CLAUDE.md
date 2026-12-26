@@ -94,7 +94,7 @@ Nix flakes only see files that git tracks. After creating any file (overlay, mod
 ### Shell, git, tmux and terminal
 
 - Cross-platform: `modules/shared/home-manager.nix` (zsh, git, vim, Alacritty, tmux, ssh)
-- NixOS only: `modules/nixos/home-manager.nix`, with Plasma shortcuts and panels in `modules/nixos/kde-config.nix`
+- NixOS only: `modules/nixos/home-manager.nix`, with Plasma shortcuts, panels and window rules in `modules/nixos/kde-config.nix`. A window rule made in System Settings lasts only until the next rebuild; add it to `window-rules` there to keep it.
 - macOS only: `modules/darwin/home-manager.nix`
 
 ### Secrets
