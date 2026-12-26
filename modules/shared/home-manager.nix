@@ -225,7 +225,6 @@ let name = "Dustin Lyons";
       
       # Tmux aliases for devenv sessions
       alias conductly='tmux -S /run/user/1000/tmux-conductly attach -t conductly'
-      alias river='tmux -S /run/user/1000/tmux-river attach -t river'
 
       # macOS-style open command using Nautilus
       ${lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
