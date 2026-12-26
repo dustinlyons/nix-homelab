@@ -160,6 +160,9 @@
           pkgs = nixpkgs.legacyPackages.x86_64-linux;
           felix = felixHost.config;
         };
+        db-snapshot-fetch = import ./checks/db-snapshot-fetch.nix {
+          pkgs = nixpkgs.legacyPackages.x86_64-linux;
+        };
         nightly-update = import ./checks/nightly-update.nix {
           pkgs = nixpkgs.legacyPackages.x86_64-linux;
         };
