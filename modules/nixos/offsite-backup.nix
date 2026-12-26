@@ -168,6 +168,11 @@ let
     "${home}/.local/share/margin/margin.db"
     "${home}/.local/share/margin/margin.db-*"
 
+    # State explorer: old versions and temporary capture folders are not backed up
+    # (privacy and AppSec, ATL-913). source/ holds hand-recorded workflows: keep it.
+    "${home}/.local/share/conductly-state-graph/source.versions"
+    "${home}/.local/share/conductly-state-graph/captures-*"
+
     # Symlink back to ~/src; listed so a future change can't double-count it
     "${home}/.local/share/src"
   ];
