@@ -81,13 +81,26 @@ in
 
         # mDNS from the client VLAN (Chrome casting, LAN discovery).
         iptables -A nixos-fw -p udp --dport 5353 -s 192.168.0.0/24 -j nixos-fw-accept
+
+        # KDE Connect from the client VLAN, where the phone is.
+        iptables -A nixos-fw -p tcp --dport 1714:1764 -s 192.168.0.0/24 -j nixos-fw-accept
+        iptables -A nixos-fw -p udp --dport 1714:1764 -s 192.168.0.0/24 -j nixos-fw-accept
       '';
       extraStopCommands = lib.mkBefore ''
         iptables -D nixos-fw -p tcp --dport 22 -s 10.0.10.0/24 -j nixos-fw-accept 2>/dev/null || true
         iptables -D nixos-fw -p tcp --dport 22 -s 192.168.0.0/24 -j nixos-fw-accept 2>/dev/null || true
         iptables -D nixos-fw -p tcp --dport 22 -s 192.168.1.0/24 -j nixos-fw-accept 2>/dev/null || true
         iptables -D nixos-fw -p udp --dport 5353 -s 192.168.0.0/24 -j nixos-fw-accept 2>/dev/null || true
+        iptables -D nixos-fw -p tcp --dport 1714:1764 -s 192.168.0.0/24 -j nixos-fw-accept 2>/dev/null || true
+        iptables -D nixos-fw -p udp --dport 1714:1764 -s 192.168.0.0/24 -j nixos-fw-accept 2>/dev/null || true
       '';
+
+      # KDE Connect over Tailscale. Discovery does not cross the tailnet, so
+      # the phone is added there by its Tailscale address.
+      interfaces.tailscale0 = {
+        allowedTCPPortRanges = [ { from = 1714; to = 1764; } ];
+        allowedUDPPortRanges = [ { from = 1714; to = 1764; } ];
+      };
     };
 
     extraHosts = ''
@@ -112,7 +125,17 @@ in
     LC_TIME = "en_US.UTF-8";
   };
 
-  programs.zsh.enable = true;
+  programs = {
+    zsh.enable = true;
+
+    # KDE Connect: phone notifications, shared clipboard and file transfer.
+    # Its own firewall rule opens 1714-1764 to every network, so that is off
+    # and the ports are opened above for the client VLAN and Tailscale only.
+    kdeconnect = {
+      enable = true;
+      openFirewall = false;
+    };
+  };
   console.useXkbConfig = true;
 
   # Desktop, audio, printing, SSH & input services
@@ -199,6 +222,10 @@ in
     bun
     bubblewrap
     agenix.packages.${pkgs.stdenv.hostPlatform.system}.default
+
+    # Tiling KWin script with a three-column layout. Installed but off: turn it
+    # on under System Settings > Window Management > KWin Scripts.
+    kdePackages.krohnkite
   ];
 
   # Passwordless reboot only; `nixos-rebuild` prompts for sudo password.
