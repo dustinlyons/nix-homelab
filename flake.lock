@@ -105,11 +105,11 @@
     "claude-config": {
       "flake": false,
       "locked": {
-        "lastModified": 1796610478,
-        "narHash": "sha256-uR6bpAyaoXU8Dlg8wgSNW/fXGfho9KTCdi4XrWh1mJE=",
+        "lastModified": 1798401682,
+        "narHash": "sha256-QxSqpjX4hrRHYWcnmcJ2x92PNbAU3y0ChiMpnkWshFs=",
         "ref": "refs/heads/main",
-        "rev": "239c2fcb9f476f503430050760baf1ba8cd29fa6",
-        "revCount": 1,
+        "rev": "daedd54c1f89bb07567a90c44e7a14e6c9fd7f1c",
+        "revCount": 4,
         "type": "git",
         "url": "ssh://git@github.com/dustinlyons/claude-config.git"
       },
