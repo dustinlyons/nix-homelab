@@ -135,6 +135,10 @@ in
       enable = true;
       openFirewall = false;
     };
+
+    # Desktop notification while a YubiKey waits for a touch, for example when
+    # an SSH login uses a hardware-backed key.
+    yubikey-touch-detector.enable = true;
   };
   console.useXkbConfig = true;
 
