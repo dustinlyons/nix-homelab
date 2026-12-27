@@ -8,6 +8,9 @@ let
   claude-files = import ../shared/claude-config.nix {
     inherit lib;
     claudeConfig = inputs.claude-config;
+    # Writable: links to the local checkout so Claude Code can save settings,
+    # and its changes appear as a git diff in ~/src/claude-config.
+    settingsSource = config.lib.file.mkOutOfStoreSymlink "/home/${user}/src/claude-config/settings.json";
   };
   kde-config = import ./kde-config.nix;
 
