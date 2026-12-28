@@ -13,6 +13,11 @@ let
     settingsSource = config.lib.file.mkOutOfStoreSymlink "/home/${user}/src/claude-config/settings.json";
   };
   kde-config = import ./kde-config.nix;
+  launch-or-focus = import ./launch-or-focus.nix { inherit pkgs; };
+  shortcut-list = import ./shortcut-list.nix {
+    inherit pkgs lib;
+    inherit (config.programs) plasma;
+  };
 
   # These files are generated when secrets are decrypted at build time
   gpgKeys = [
@@ -26,7 +31,10 @@ in
     enableNixpkgsReleaseCheck = false;
     username = "${user}";
     homeDirectory = "/home/${user}";
-    packages = pkgs.callPackage ./packages.nix { inherit inputs config; };
+    packages = pkgs.callPackage ./packages.nix { inherit inputs config; } ++ [
+      launch-or-focus
+      shortcut-list
+    ];
     file = shared-files // claude-files // import ./files.nix { inherit user pkgs; };
     stateVersion = "25.05";
     
@@ -246,6 +254,43 @@ in
           name = "Screenshot and Save";
           key = "Meta+Ctrl+S";
           command = "shot save";
+        };
+        "shot-text" = {
+          name = "Copy Text from Screen";
+          key = "Meta+Shift+X";
+          command = "shot text";
+        };
+        "shortcut-list" = {
+          name = "Search Shortcuts";
+          key = "Meta+/";
+          command = "shortcut-list";
+        };
+
+        # Focus the application's window, or start it when it has none
+        "focus-chrome" = {
+          name = "Go to Chrome";
+          key = "Meta+B";
+          command = "launch-or-focus google-chrome google-chrome";
+        };
+        "focus-emacs" = {
+          name = "Go to Emacs";
+          key = "Meta+E";
+          command = "launch-or-focus emacs emacsclient";
+        };
+        "focus-cider" = {
+          name = "Go to Cider";
+          key = "Meta+M";
+          command = "launch-or-focus cider cider";
+        };
+        "focus-slack" = {
+          name = "Go to Slack";
+          key = "Meta+S";
+          command = "launch-or-focus slack slack";
+        };
+        "focus-obsidian" = {
+          name = "Go to Obsidian";
+          key = "Meta+N";
+          command = "launch-or-focus obsidian obsidian";
         };
       };
       

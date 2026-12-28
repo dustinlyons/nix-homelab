@@ -44,7 +44,8 @@ let
   '';
 
   # Region screenshots at native resolution across all monitors:
-  # `shot copy` puts the region on the clipboard, `shot save` writes it to ~/screenshots.
+  # `shot copy` puts the region on the clipboard, `shot save` writes it to ~/screenshots,
+  # `shot text` copies the text in it.
   shot = import ./config/shot { inherit pkgs; };
 in
 shared-packages ++ [
@@ -60,7 +61,7 @@ shared-packages ++ [
   
   cliphist # Clipboard history manager for Wayland
 
-  shot # Region screenshots (Meta+Shift+S copy, Meta+Ctrl+S save)
+  shot # Region screenshots (Meta+Shift+S copy, Meta+Ctrl+S save, Meta+Shift+X text)
 
   docker-compose # Docker Compose tool
 

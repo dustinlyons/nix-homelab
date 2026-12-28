@@ -8,6 +8,8 @@
 # copy of the interpreter and authorizes only that copy, not every python3.
 let
   python = pkgs.python3.withPackages (p: [ p.pyside6 p.jeepney ]);
+  # The default build carries the data for every language
+  tesseract = pkgs.tesseract.override { enableLanguages = [ "eng" ]; };
   interpreter = "${pkgs.python3}/bin/${pkgs.python3.executable}";
 in
 pkgs.runCommand "shot" { nativeBuildInputs = [ pkgs.makeWrapper ]; } ''
@@ -20,7 +22,7 @@ pkgs.runCommand "shot" { nativeBuildInputs = [ pkgs.makeWrapper ]; } ''
     --add-flags $out/share/shot/shot.py \
     --set PYTHONHOME ${python} \
     --set QT_PLUGIN_PATH ${pkgs.qt6.qtwayland}/lib/qt-6/plugins \
-    --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.wl-clipboard pkgs.libnotify ]}
+    --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.wl-clipboard pkgs.libnotify tesseract ]}
 
   cat > $out/share/applications/shot.desktop <<EOF
   [Desktop Entry]

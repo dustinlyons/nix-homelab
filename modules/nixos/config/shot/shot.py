@@ -2,6 +2,7 @@
 
 shot copy  -> drag a region; on release the PNG goes to the clipboard
 shot save  -> drag a region; on release the PNG is saved to ~/screenshots
+shot text  -> drag a region; on release the text in it goes to the clipboard
 
 Spectacle's region mode resamples on fractionally scaled outputs, which blurs
 text. Here every monitor is captured at native size through KWin's
@@ -55,6 +56,29 @@ def capture_screen(conn, name):
     )
     # Converting copies the pixels out of the Python buffer
     return image.convertToFormat(QImage.Format_RGB32)
+
+
+def recognize_text(crop):
+    """English text in an image, read by Tesseract on this machine."""
+    gray = crop.convertToFormat(QImage.Format_Grayscale8)
+    # Tesseract expects dark text on a light background at about 300 dpi
+    if gray.scaled(1, 1, Qt.IgnoreAspectRatio, Qt.SmoothTransformation).pixelColor(0, 0).value() < 128:
+        gray.invertPixels()
+    gray = gray.scaled(gray.size() * 3, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    buf = QBuffer()
+    buf.open(QIODevice.WriteOnly)
+    gray.save(buf, "PNG")
+    result = subprocess.run(
+        ["tesseract", "stdin", "stdout", "-l", "eng", "--psm", "6", "--dpi", "300",
+         "-c", "preserve_interword_spaces=1"],
+        input=bytes(buf.data()), stdout=subprocess.PIPE, check=True,
+    )
+    # Small "--" is often misread as two em dashes, which breaks copied commands
+    return result.stdout.decode().replace("——", "--").strip()
+
+
+def notify(title, body=""):
+    subprocess.Popen(["notify-send", "-a", "Screenshot", title, body])
 
 
 class Overlay(QWidget):
@@ -158,6 +182,24 @@ class Session:
             subprocess.Popen(
                 ["notify-send", "-a", "Screenshot", "-i", path, "Screenshot saved", path]
             )
+        elif self.mode == "text":
+            # Take the overlay off the screen before the slower OCR step
+            QApplication.processEvents()
+            try:
+                text = recognize_text(crop)
+            except (OSError, subprocess.CalledProcessError) as error:
+                print(f"shot: text recognition failed: {error}", file=sys.stderr)
+                notify("Could not read text", "Text recognition failed")
+                QApplication.exit(1)
+                return
+            if not text:
+                notify("No text found")
+                QApplication.exit(1)
+                return
+            subprocess.run(
+                ["wl-copy", "--type", "text/plain;charset=utf-8"], input=text.encode(), check=True
+            )
+            notify("Text copied")
         else:
             buf = QBuffer()
             buf.open(QIODevice.WriteOnly)
@@ -171,8 +213,8 @@ class Session:
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "copy"
-    if mode not in ("copy", "save"):
-        sys.exit("usage: shot [copy|save]")
+    if mode not in ("copy", "save", "text"):
+        sys.exit("usage: shot [copy|save|text]")
     app = QApplication(sys.argv[:1])
 
     conn = open_dbus_connection(bus="SESSION", enable_fds=True)

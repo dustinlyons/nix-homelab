@@ -140,14 +140,21 @@
       "services/Alacritty.desktop"."New" = "Meta+Return";
       "services/Alacritty.desktop"."_launch" = "Ctrl+Alt+T";
       "services/cider.desktop"."PlayPause" = "Meta+Del";
-      "services/cider.desktop"."_launch" = "Meta+M";
-      "services/emacsclient.desktop"."new-window" = "Meta+E";
-      "services/google-chrome.desktop"."_launch" = "Meta+B";
+      "services/cider.desktop"."_launch" = "none"; # Meta+M is focus-cider below
+      "services/emacsclient.desktop"."new-window" = "Meta+Shift+E";
+      "services/google-chrome.desktop"."_launch" = "none"; # Meta+B is focus-chrome below
       "services/org.kde.dolphin.desktop"."_launch" = "Meta+D";
       "services/org.kde.krunner.desktop"."_launch" = "Meta+Space";
       "services/plasma-manager-commands.desktop"."view-cheatsheets" = "Meta+C";
       "services/plasma-manager-commands.desktop"."shot-copy" = "Meta+Shift+S";
       "services/plasma-manager-commands.desktop"."shot-save" = "Meta+Ctrl+S";
+      "services/plasma-manager-commands.desktop"."shot-text" = "Meta+Shift+X";
+      "services/plasma-manager-commands.desktop"."shortcut-list" = "Meta+/";
+      "services/plasma-manager-commands.desktop"."focus-chrome" = "Meta+B";
+      "services/plasma-manager-commands.desktop"."focus-emacs" = "Meta+E";
+      "services/plasma-manager-commands.desktop"."focus-cider" = "Meta+M";
+      "services/plasma-manager-commands.desktop"."focus-slack" = "Meta+S";
+      "services/plasma-manager-commands.desktop"."focus-obsidian" = "Meta+N";
 
       # Reserve Meta+Shift+S for shot copy across Spectacle versions.
       "services/org.kde.spectacle.desktop"."_launch" = "Print";
