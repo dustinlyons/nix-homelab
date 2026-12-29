@@ -18,7 +18,9 @@
 # Schedule:
 #   Runs 3x/day at 05:15, 12:15, and 17:15 America/New_York (15 minutes after
 #   Conductly's scheduled `db:backup` uploads), skipping cleanly if the newest GCS
-#   object is already loaded.
+#   object is already loaded. The newest backup is the one with the latest time in
+#   its name, and a run fails without changing anything if that backup is older than
+#   the one already loaded.
 #
 # On-demand triggers (safe, zero-argument, no raw secret exposure):
 #   atlas-refresh-db-snapshot          # load if GCS has a newer backup
@@ -33,6 +35,7 @@ let
   stateDir = "/var/lib/atlas-db-snapshot-loader";
   statusFile = "${stateDir}/status.json";
   lastObjectFile = "${stateDir}/last_object";
+  lastExportObjectFile = "${stateDir}/last_export_object";
   stagingDb = "conductly_snapshot_incoming";
   oldDb = "conductly_snapshot_old";
   keepSanitized = 3;
@@ -44,142 +47,7 @@ let
     requests
   ]);
 
-  gcsFetchLatest = pkgs.writeText "atlas-db-snapshot-gcs-fetch.py" ''
-    import base64
-    import json
-    import sys
-    import time
-    import urllib.parse
-
-    import requests
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import padding
-
-    SCOPE = "https://www.googleapis.com/auth/devstorage.read_only"
-
-
-    def b64url(data: bytes) -> str:
-        return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
-
-
-    def mint_token(creds: dict) -> str:
-        now = int(time.time())
-        header = {"alg": "RS256", "typ": "JWT"}
-        claims = {
-            "iss": creds["client_email"],
-            "scope": SCOPE,
-            "aud": creds.get("token_uri", "https://oauth2.googleapis.com/token"),
-            "iat": now,
-            "exp": now + 3600,
-        }
-        signing_input = f"{b64url(json.dumps(header).encode())}.{b64url(json.dumps(claims).encode())}"
-        key = serialization.load_pem_private_key(creds["private_key"].encode("utf-8"), password=None)
-        sig = key.sign(signing_input.encode("ascii"), padding.PKCS1v15(), hashes.SHA256())
-        assertion = f"{signing_input}.{b64url(sig)}"
-
-        resp = requests.post(
-            claims["aud"],
-            data={
-                "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
-                "assertion": assertion,
-            },
-            timeout=20,
-        )
-        resp.raise_for_status()
-        return resp.json()["access_token"]
-
-
-    def list_backups(token: str, bucket: str, prefix: str) -> list[dict]:
-        items: list[dict] = []
-        page_token = None
-        url = "https://storage.googleapis.com/storage/v1/b/" + urllib.parse.quote(bucket, safe="") + "/o"
-        while True:
-            params = {"prefix": prefix}
-            if page_token:
-                params["pageToken"] = page_token
-            resp = requests.get(
-                url,
-                headers={"Authorization": f"Bearer {token}"},
-                params=params,
-                timeout=30,
-            )
-            resp.raise_for_status()
-            data = resp.json()
-            for item in data.get("items", []):
-                name = item.get("name", "")
-                if name.endswith(".sql.gz") and "/conductly-" in name:
-                    items.append(item)
-            page_token = data.get("nextPageToken")
-            if not page_token:
-                break
-        return items
-
-
-    def main() -> int:
-        if len(sys.argv) < 5:
-            sys.stderr.write("usage: fetch.py <key.json> <bucket> <prefix> <check|download> [dest]\n")
-            return 2
-
-        key_path, bucket, prefix, mode = sys.argv[1:5]
-        with open(key_path, "r", encoding="utf-8") as fh:
-            creds = json.load(fh)
-
-        token = mint_token(creds)
-        items = list_backups(token, bucket, prefix)
-        if not items:
-            sys.stderr.write(f"no backup objects found under gs://{bucket}/{prefix}\n")
-            return 1
-
-        # Sort by updated timestamp, breaking ties by object name.
-        items.sort(key=lambda it: (it.get("updated", ""), it.get("name", "")), reverse=True)
-        newest = items[0]
-        result = {
-            "bucket": bucket,
-            "object": newest["name"],
-            "size": int(newest.get("size", 0)),
-            "updated": newest.get("updated", ""),
-            "generation": str(newest.get("generation", "")),
-        }
-
-        if mode == "download":
-            if len(sys.argv) < 6:
-                sys.stderr.write("download mode requires destination path\n")
-                return 2
-            dest = sys.argv[5]
-            obj_url = (
-                "https://storage.googleapis.com/storage/v1/b/"
-                + urllib.parse.quote(bucket, safe="")
-                + "/o/"
-                + urllib.parse.quote(newest["name"], safe="")
-            )
-            written = 0
-            with requests.get(
-                obj_url,
-                headers={"Authorization": f"Bearer {token}"},
-                params={"alt": "media"},
-                stream=True,
-                timeout=(20, 300),
-            ) as resp:
-                resp.raise_for_status()
-                with open(dest, "wb") as out:
-                    for chunk in resp.iter_content(chunk_size=1024 * 1024):
-                        if chunk:
-                            out.write(chunk)
-                            written += len(chunk)
-            if result["size"] > 0 and written != result["size"]:
-                sys.stderr.write(
-                    f"incomplete download: expected {result['size']} bytes, got {written}\n"
-                )
-                return 1
-            result["downloaded_bytes"] = written
-
-        print(json.dumps(result))
-        return 0
-
-
-    if __name__ == "__main__":
-        raise SystemExit(main())
-  '';
+  gcsFetch = ./atlas-db-snapshot-loader/gcs_fetch.py;
 
   loaderScript = pkgs.writeShellApplication {
     name = "atlas-db-snapshot-loader";
@@ -206,6 +74,7 @@ let
       STATE_DIR="${stateDir}"
       STATUS_FILE="${statusFile}"
       LAST_OBJ_FILE="${lastObjectFile}"
+      LAST_EXPORT_OBJ_FILE="${lastExportObjectFile}"
       STAGING_DB="${stagingDb}"
       OLD_DB="${oldDb}"
       SNAPSHOT_DIR="$REPO/storage/app/db-snapshots"
@@ -407,15 +276,24 @@ os.replace(tmp, path)
       [ "$SMS_CLASS" = 'App\Services\Sms\LogTwilioService' ] || fail "outbound_guard_failed" "TwilioService resolves to '$SMS_CLASS'"
 
       # 1. Check newest object in GCS before downloading.
-      META_JSON="$(python3 "${gcsFetchLatest}" "$KEY_PATH" "$BUCKET" "$PREFIX" check)" \
+      LAST_OBJECT=""
+      [ -f "$LAST_OBJ_FILE" ] && LAST_OBJECT="$(cat "$LAST_OBJ_FILE" 2>/dev/null || true)"
+      # Differs from LAST_OBJECT only when a run exported its copy but did not finish the swap.
+      LAST_EXPORT_OBJECT=""
+      [ -f "$LAST_EXPORT_OBJ_FILE" ] && LAST_EXPORT_OBJECT="$(cat "$LAST_EXPORT_OBJ_FILE" 2>/dev/null || true)"
+
+      META_JSON="$(python3 "${gcsFetch}" "$KEY_PATH" "$BUCKET" "$PREFIX" check "$LAST_OBJECT" "$LAST_EXPORT_OBJECT")" \
         || fail "gcs_list_failed" "Failed to list backups in gs://$BUCKET/$PREFIX"
 
       CURRENT_OBJECT="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["object"])' <<<"$META_JSON")"
       CURRENT_UPDATED="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["updated"])' <<<"$META_JSON")"
       CURRENT_SIZE="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["size"])' <<<"$META_JSON")"
+      CURRENT_TAKEN_EPOCH="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["taken_epoch"])' <<<"$META_JSON")"
+      NEWER_LOADED="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["newer_loaded"])' <<<"$META_JSON")"
 
-      LAST_OBJECT=""
-      [ -f "$LAST_OBJ_FILE" ] && LAST_OBJECT="$(cat "$LAST_OBJ_FILE" 2>/dev/null || true)"
+      # Never move the local copy or an export back in time, including with --force.
+      [ -z "$NEWER_LOADED" ] || fail "older_backup_refused" \
+        "The newest backup in storage, $CURRENT_OBJECT, is older than $NEWER_LOADED, which is already loaded. Nothing was changed."
 
       EXISTING_TABLES="$(lmysql -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$LOCAL_DB' AND table_type='BASE TABLE';" 2>/dev/null || echo 0)"
       LATEST_EXPORT="$(find "$SNAPSHOT_DIR" -maxdepth 1 -type f -name 'conductly-sanitized-*.sql.gz' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2- || true)"
@@ -429,7 +307,7 @@ os.replace(tmp, path)
 
       # 2. Download newest backup into root-only RuntimeDirectory.
       echo "Downloading gs://$BUCKET/$CURRENT_OBJECT ($CURRENT_SIZE bytes)..."
-      python3 "${gcsFetchLatest}" "$KEY_PATH" "$BUCKET" "$PREFIX" download "$RAW_FILE" >/dev/null \
+      python3 "${gcsFetch}" "$KEY_PATH" "$BUCKET" "$PREFIX" download "$RAW_FILE" "$CURRENT_OBJECT" >/dev/null \
         || fail "gcs_download_failed" "Failed to download gs://$BUCKET/$CURRENT_OBJECT"
 
       gzip -t "$RAW_FILE" 2>/dev/null || fail "corrupt_gzip" "Downloaded backup failed gzip integrity check"
@@ -518,7 +396,8 @@ if not (data.get("ok") is True and not data.get("leaks_remaining") and data.get(
 
       # 7. Export verified sanitized snapshot for Jenkins / staging rehearsals.
       as_user mkdir -p "$SNAPSHOT_DIR"
-      EXPORT_FILE="$SNAPSHOT_DIR/conductly-sanitized-$(date +%Y%m%d).sql.gz"
+      # Named after the day the backup was taken, not the day it was loaded.
+      EXPORT_FILE="$SNAPSHOT_DIR/conductly-sanitized-$(date -d "@$CURRENT_TAKEN_EPOCH" +%Y%m%d).sql.gz"
       EXPORT_TMP="$EXPORT_FILE.tmp.$$"
       echo "Exporting verified sanitized snapshot to $EXPORT_FILE..."
       MYSQL_PWD="$LOCAL_PASS" mariadb-dump --single-transaction --quick --routines --triggers \
@@ -529,6 +408,8 @@ if not (data.get("ok") is True and not data.get("leaks_remaining") and data.get(
       chown ${user}:users "$EXPORT_TMP"
       chmod 0600 "$EXPORT_TMP"
       mv -f "$EXPORT_TMP" "$EXPORT_FILE"
+      printf '%s\n' "$CURRENT_OBJECT" > "$LAST_EXPORT_OBJ_FILE"
+      chmod 0644 "$LAST_EXPORT_OBJ_FILE"
 
       # Prune older sanitized exports, keeping newest ${toString keepSanitized}.
       find "$SNAPSHOT_DIR" -maxdepth 1 -type f -name 'conductly-sanitized-*.sql.gz' -printf '%T@ %p\n' 2>/dev/null \
