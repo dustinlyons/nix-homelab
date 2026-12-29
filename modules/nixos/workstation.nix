@@ -5,6 +5,7 @@
 # servers, gaming) lives in the host's own directory.
 let
   myEmacs = import ../shared/emacs.nix { inherit pkgs; };
+  key-prompt = import ./config/key-prompt { inherit pkgs; };
 in
 {
   imports = [
@@ -136,11 +137,29 @@ in
       openFirewall = false;
     };
 
-    # Desktop notification while a YubiKey waits for a touch, for example when
-    # an SSH login uses a hardware-backed key.
-    yubikey-touch-detector.enable = true;
+    # Reports when a YubiKey waits for a touch. key-prompt-watch below shows the
+    # notification, because the detector cannot say which command is asking.
+    yubikey-touch-detector = {
+      enable = true;
+      libnotify = false;
+    };
+
+    # The PIN window, with the command that is asking above the prompt.
+    ssh.askPassword = "${key-prompt}/bin/key-prompt-askpass";
   };
   console.useXkbConfig = true;
+
+  systemd.user.services.key-prompt-watch = {
+    description = "Show which command is waiting for a YubiKey touch";
+    wantedBy = [ "graphical-session.target" ];
+    partOf = [ "graphical-session.target" ];
+    after = [ "graphical-session.target" "yubikey-touch-detector.socket" ];
+    serviceConfig = {
+      ExecStart = "${key-prompt}/bin/key-prompt-watch";
+      Restart = "always";
+      RestartSec = 2;
+    };
+  };
 
   # Desktop, audio, printing, SSH & input services
   services = {

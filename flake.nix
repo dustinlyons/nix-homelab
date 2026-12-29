@@ -160,6 +160,9 @@
           pkgs = nixpkgs.legacyPackages.x86_64-linux;
           felix = felixHost.config;
         };
+        key-prompt = import ./checks/key-prompt.nix {
+          pkgs = nixpkgs.legacyPackages.x86_64-linux;
+        };
         nightly-update = import ./checks/nightly-update.nix {
           pkgs = nixpkgs.legacyPackages.x86_64-linux;
         };
