@@ -36,6 +36,8 @@
     # Single Jenkins controller + local high-throughput agent (event-driven WoW pause via wow.nix/atlas-wow.nix) — ATL-495
     ../../../modules/nixos/jenkins-controller.nix
     ../../../modules/nixos/jenkins-agent.nix
+    # Persistent reverse tunnel exposing felix Jenkins on garfield loopback for saved report links — ATL-520
+    ../../../modules/nixos/jenkins-garfield-tunnel.nix
 
     # Nightly unattended nix flake update -> build -> commit -> nixos-rebuild switch
     ../../../modules/nixos/nightly-update.nix
@@ -151,6 +153,17 @@
       port = 8080;
       lanProxyPort = 8081;
       tailscaleHttpsPort = 8444;
+    };
+
+    # Outbound reverse tunnel so garfield's nginx can proxy jenkins.dlyons.dev:8443
+    # straight to felix's :8080 controller without a router rule or garfield rebuild.
+    # Dormant until /etc/jenkins-tunnel/id_ed25519 is created by Dustin.
+    jenkinsGarfieldTunnel = {
+      enable = true;
+      localPort = 8080;
+      remoteHost = "garfield";
+      remoteUser = "dustin"; # Switch to dedicated jenkins-tunnel user once garfield rebuild hold lifts
+      remotePort = 18081;
     };
 
     jenkinsAgent = {

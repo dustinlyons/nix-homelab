@@ -156,6 +156,10 @@
       devShells = forAllSystems devShell;
       apps = nixpkgs.lib.genAttrs linuxSystems mkLinuxApps // nixpkgs.lib.genAttrs darwinSystems mkDarwinApps;
       checks.x86_64-linux = {
+        jenkins-garfield-tunnel = import ./checks/jenkins-garfield-tunnel.nix {
+          pkgs = nixpkgs.legacyPackages.x86_64-linux;
+          felix = felixHost.config;
+        };
         jenkins-wow-resume = import ./checks/jenkins-wow-resume.nix {
           pkgs = nixpkgs.legacyPackages.x86_64-linux;
           felix = felixHost.config;
