@@ -132,6 +132,7 @@ let name = "Dustin Lyons";
       export PATH=$HOME/.npm-packages/bin:$HOME/bin:$PATH
       export PATH=$HOME/.composer/vendor/bin:$PATH
       export PATH=$HOME/.local/share/bin:$PATH
+      export PATH=$HOME/.local/share/atlas-3/muse/bin:$PATH
       export PATH=$HOME/.local/share/src/conductly/bin:$PATH
       export PATH=$HOME/.local/share/src/conductly/utils:$PATH
       export PYTHONPATH="$HOME/.local-pip/packages:$PYTHONPATH"
