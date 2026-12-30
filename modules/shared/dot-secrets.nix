@@ -37,8 +37,6 @@ let
     "jenkins-api-token"
     "jev-api-key"
     "ledger-mysql-password"
-    "linear-api-key"
-    "linear-webhook-secret"
     "meshy-api-key"
     "mixpanel-sa-token"
     "n8n-api-key"
