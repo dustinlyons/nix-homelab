@@ -1,4 +1,4 @@
-# QMD CLI overlay - pinned npx wrapper matching overlays/linear-cli.nix
+# QMD CLI overlay - pinned npx wrapper
 final: prev: {
   qmd-cli = prev.writeShellScriptBin "qmd" ''
     export PATH="${prev.nodejs_24}/bin:$PATH"

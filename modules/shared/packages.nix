@@ -87,7 +87,6 @@ with pkgs; [
   # L
   lazydocker # Terminal UI for containers, logs and compose projects
   lazygit # Terminal UI for git: stage hunks, rebase, resolve conflicts
-  linear-cli # Linear project management CLI
   lnav # Log file navigator
   libfido2 # FIDO2 library
 

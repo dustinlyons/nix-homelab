@@ -1,4 +1,4 @@
-# Readwise CLI overlay - pinned npx wrapper matching overlays/linear-cli.nix
+# Readwise CLI overlay - pinned npx wrapper
 final: prev: {
   readwise-cli = prev.writeShellScriptBin "readwise" ''
     export PATH="${prev.nodejs_24}/bin:$PATH"

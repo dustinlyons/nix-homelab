@@ -16,7 +16,6 @@ Files in this directory are automatically loaded as Nix overlays during each bui
 - **`wowup-appimage.nix`** - World of Warcraft addon manager
 
 ### Development Tools
-- **`linear-cli.nix`** - Linear CLI wrapper using npx and Node.js 20
 - **`playwright.nix`** - Playwright with browser dependencies and wrapper script
 - **`phpstorm.nix`** - JetBrains PhpStorm with custom JDK override
 

@@ -1,4 +1,4 @@
-# MySQL MCP server overlay - pinned npx wrapper matching overlays/linear-cli.nix
+# MySQL MCP server overlay - pinned npx wrapper
 final: prev: {
   mcp-server-mysql = prev.writeShellScriptBin "mcp-server-mysql" ''
     export PATH="${prev.nodejs_24}/bin:$PATH"
