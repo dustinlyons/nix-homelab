@@ -71,6 +71,8 @@ shared-packages ++ [
 
 ] ++ lib.optionals (pkgs ? tesseract-cli) [
   tesseract-cli # Tesseract local motion, video, design, 3D & DAW CLI (tsrct)
+] ++ lib.optionals (pkgs ? t3code-appimage) [
+  t3code-appimage # T3 Code desktop app for coding agents
 ] ++ [
 
   bluez # Bluetooth

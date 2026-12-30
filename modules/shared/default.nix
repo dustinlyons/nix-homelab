@@ -23,7 +23,7 @@
             then ""
             else config.networking.hostName;
           excludeForHost = {
-            "garfield" = [ "obsidian-appimage.nix" "curseforge-appimage.nix" "eden-appimage.nix" ];
+            "garfield" = [ "obsidian-appimage.nix" "curseforge-appimage.nix" "eden-appimage.nix" "t3code-appimage.nix" ];
           };
           excludedFiles =
             (excludeForHost.${hostname} or [ ])
