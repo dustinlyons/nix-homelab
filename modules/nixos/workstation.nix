@@ -42,11 +42,24 @@ in
   };
 
   # Compressed swap in RAM so memory pressure degrades gracefully instead of
-  # invoking the OOM killer immediately.
+  # invoking the OOM killer immediately. Priority 100 keeps zram ahead of any
+  # host-level disk swapfile backstop.
   zramSwap = {
     enable = true;
     algorithm = "zstd";
     memoryPercent = lib.mkDefault 50;
+    priority = lib.mkDefault 100;
+  };
+
+  # Act on runaway user scopes (e.g., an agent shell or scratchpad DB eating
+  # 30+ GiB) before the whole machine stalls into a global kernel OOM kill.
+  systemd.oomd = {
+    enable = true;
+    enableUserSlices = true;
+    settings.OOM = {
+      DefaultMemoryPressureLimit = "80%";
+      DefaultMemoryPressureDurationSec = "20s";
+    };
   };
 
   hardware = {

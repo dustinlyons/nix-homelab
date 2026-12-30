@@ -95,7 +95,16 @@
     };
   };
 
-  swapDevices = [ ];
+  # Lower-priority disk swapfile backstop behind zram (priority 100) so memory
+  # bursts beyond 50% compressed zram spill to NVMe instead of immediately
+  # triggering OOM kills (same pattern as garfield).
+  swapDevices = [
+    {
+      device = "/var/lib/swapfile";
+      size = 16 * 1024; # MiB
+      priority = 10;
+    }
+  ];
 
   hardware = {
     # BIOS 3072 ships microcode 0x0a601209; load AMD's current microcode early from initrd.
