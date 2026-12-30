@@ -449,11 +449,11 @@
     "secrets": {
       "flake": false,
       "locked": {
-        "lastModified": 1798054783,
-        "narHash": "sha256-+w3XMSBmGk5mvHLUz77bGkE2XhF0iPk+NbIuRtVIvxg=",
+        "lastModified": 1798617709,
+        "narHash": "sha256-GE1qLv9Ohl++vpfMeqE0wE4Lzc2TtQh1CHsHGZt988k=",
         "ref": "refs/heads/main",
-        "rev": "a6cfcdd51bc8419b06212207f2068bf20bea37a4",
-        "revCount": 30,
+        "rev": "b55aab6f913a6d28de5ea27f0ab5db72a045aa1b",
+        "revCount": 33,
         "type": "git",
         "url": "ssh://git@github.com/dustinlyons/nix-secrets.git"
       },
