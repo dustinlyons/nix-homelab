@@ -199,5 +199,9 @@
         felix = felixHost;
         garfield = mkNixosHost { hostModule = ./hosts/nixos/garfield; };
       };
+      checks.x86_64-linux.dev-reaper = import ./checks/dev-reaper.nix {
+        pkgs = nixpkgs.legacyPackages.x86_64-linux;
+        felix = felixHost.config;
+      };
     };
 }
