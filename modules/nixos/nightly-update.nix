@@ -57,6 +57,10 @@ in
     description = "Nightly nix flake update, test-build, commit, and nixos-rebuild switch";
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
+    # This service runs the switch. Without these, a switch that changes or
+    # removes the service stops it, which kills the switch partway through.
+    restartIfChanged = false;
+    unitConfig.X-StopOnRemoval = false;
     serviceConfig = {
       Type = "oneshot";
       ExecStart = "${nightlyUpdate}/bin/nixos-nightly-update";
