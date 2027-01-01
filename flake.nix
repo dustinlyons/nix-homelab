@@ -154,7 +154,15 @@
     in
     {
       devShells = forAllSystems devShell;
-      apps = nixpkgs.lib.genAttrs linuxSystems mkLinuxApps // nixpkgs.lib.genAttrs darwinSystems mkDarwinApps;
+      apps = nixpkgs.lib.recursiveUpdate
+        (nixpkgs.lib.genAttrs linuxSystems mkLinuxApps // nixpkgs.lib.genAttrs darwinSystems mkDarwinApps)
+        {
+          # felix's nightly update, as its service runs it.
+          x86_64-linux.nightly-update = {
+            type = "app";
+            program = "${felixHost.config.system.build.nightlyUpdate}/bin/nightly-update";
+          };
+        };
       checks.x86_64-linux = {
         jenkins-wow-resume = import ./checks/jenkins-wow-resume.nix {
           pkgs = nixpkgs.legacyPackages.x86_64-linux;

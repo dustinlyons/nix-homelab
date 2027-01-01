@@ -1,7 +1,7 @@
 # Runs felix's nightly update script (modules/nixos/nightly-update/script.nix)
 # against a scratch git repository and checks what it commits, pushes and
-# switches. nix, nixos-rebuild, nix-env, runuser, id and notify-send are
-# stand-ins; git is real.
+# switches, and what it asks of Atlas. nix, nixos-rebuild, nix-env, runuser, id,
+# notify-send and atlas are stand-ins; git is real.
 #
 #   nix build .#checks.x86_64-linux.nightly-update -L
 { pkgs }:
@@ -61,7 +61,10 @@ let
         echo "unexpected nixos-rebuild call: $*" >&2
         exit 2
       fi
-      [ ! -e ${ctl}/build-fails ] || exit 1
+      if [ -e ${ctl}/build-fails ]; then
+        echo "error: Cannot build '/nix/store/stand-in-broken-1.0.drv'." >&2
+        exit 1
+      fi
       src="''${3%%#*}"
       if [ -e ${ctl}/during-build ]; then
         . ${ctl}/during-build
@@ -84,6 +87,24 @@ let
     '')
   ];
 
+  # Keeps one ticket, whose status is in ctl/atlas-status.
+  atlas = pkgs.writeShellScript "atlas" ''
+    [ ! -e ${ctl}/atlas-down ] || exit 1
+    printf '%s\n' "$*" >> ${ctl}/atlas
+    case "$1 $2" in
+      "ticket show") echo "{\"task\": {\"status\": \"$(cat ${ctl}/atlas-status)\"}}" ;;
+      "ticket create")
+        echo Ready > ${ctl}/atlas-status
+        echo '{"task": {"ref": "ATL-1"}}'
+        ;;
+      "ticket update" | "ticket note" | "ticket start") ;;
+      *)
+        echo "unexpected atlas call: $*" >&2
+        exit 2
+        ;;
+    esac
+  '';
+
   script = import ../modules/nixos/nightly-update/script.nix {
     inherit pkgs;
     user = "dustin";
@@ -97,7 +118,8 @@ let
     currentSystem = "${ctl}/current-system";
     systemProfile = "${ctl}/profile";
     lockFile = "${ctl}/lock";
-    runtimeInputs = standIns ++ (with pkgs; [ coreutils git gnugrep util-linux ]);
+    atlas = "${atlas}";
+    runtimeInputs = standIns ++ (with pkgs; [ coreutils git gnugrep jq util-linux ]);
   };
 in
 pkgs.runCommand "nightly-update" { nativeBuildInputs = [ pkgs.python3 pkgs.git ]; } ''

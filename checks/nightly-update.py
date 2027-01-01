@@ -2,9 +2,11 @@
 import os
 import subprocess
 import sys
+import time
 
 SCRIPT, ROOT = sys.argv[1], sys.argv[2]
 REPO, ORIGIN, CTL, HOME = (f"{ROOT}/{name}" for name in ("repo", "origin.git", "ctl", "home"))
+STATE = f"{HOME}/.local/state/nixos-nightly-update"
 NIGHTLY_COMMIT = "chore: nightly flake update"
 
 
@@ -40,20 +42,28 @@ class Nightly:
     """One run of the script. Keyword arguments set what the stand-ins do:
     new_inputs (the flake.lock that nix flake update writes), update_fails,
     build_fails, broken_hosts (hosts that do not evaluate) and during_build
-    (shell commands run while the system is being built)."""
+    (shell commands run while the system is being built) and atlas_down. args
+    are the script's arguments."""
 
-    FLAGS = ("new-inputs", "update-fails", "build-fails", "broken-hosts", "during-build")
+    FLAGS = ("new-inputs", "update-fails", "build-fails", "broken-hosts", "during-build", "atlas-down")
 
-    def __init__(self, **flags):
-        for name in self.FLAGS + ("notifications",):
+    def __init__(self, *args, **flags):
+        for name in self.FLAGS + ("notifications", "atlas"):
             if os.path.exists(f"{CTL}/{name}"):
                 os.remove(f"{CTL}/{name}")
         for name, text in flags.items():
             write(f"{CTL}/{name.replace('_', '-')}", text)
         before = snapshot()
-        run = subprocess.run([SCRIPT], capture_output=True, text=True)
+        run = subprocess.run([SCRIPT, *args], capture_output=True, text=True, cwd=REPO)
         after = snapshot()
         self.ok = run.returncode == 0
+        self.status = run.returncode
+        # The ticket commands sent to Atlas, without reading the ticket.
+        self.atlas = [
+            line.split()[1] for line in read(f"{CTL}/atlas").splitlines()
+            if line.startswith("ticket ") and not line.startswith("ticket show")
+        ]
+        self.atlas_text = read(f"{CTL}/atlas")
         self.log = run.stdout + run.stderr
         self.notifications = read(f"{CTL}/notifications")
         self.committed = (
@@ -71,9 +81,10 @@ class Nightly:
 results = []
 
 
-def expect(name, run, ok=True, committed=False, pushed=False, switched=0, says=None, checkout=True):
+def expect(name, run, ok=True, committed=False, pushed=False, switched=0, says=None, checkout=True, atlas=()):
     """says is text the desktop notification must contain; None means that no
-    notification is sent. checkout is any further condition on the repository."""
+    notification is sent. checkout is any further condition on the repository.
+    atlas lists the ticket commands sent to Atlas, in order."""
     checks = {
         "exit status": run.ok == ok,
         "lock commit on main": run.committed == committed,
@@ -82,6 +93,7 @@ def expect(name, run, ok=True, committed=False, pushed=False, switched=0, says=N
         "notification": (says in run.notifications) if says else run.notifications == "",
         "temporary worktree left behind": not run.leftovers,
         "checkout": bool(checkout),
+        f"Atlas calls {run.atlas}": run.atlas == list(atlas),
     }
     wrong = [what for what, good in checks.items() if not good]
     print(f"{'FAIL' if wrong else 'ok  '} {name}" + (f": {', '.join(wrong)}" if wrong else ""), flush=True)
@@ -92,6 +104,10 @@ def expect(name, run, ok=True, committed=False, pushed=False, switched=0, says=N
 
 def lock():
     return read(f"{REPO}/flake.lock")
+
+
+def state(name):
+    return read(f"{STATE}/{name}").strip()
 
 
 def status():
@@ -160,18 +176,56 @@ expect(
 )
 git("checkout", "--", "flake.lock")
 
-expect("nix flake update fails", Nightly(update_fails=""), ok=False, says="nix flake update failed")
+expect(
+    "nix flake update fails while Atlas is down", Nightly(update_fails="", atlas_down=""),
+    ok=False, says="Atlas could not be asked", checkout=not state("ticket"),
+)
 
 run = Nightly(new_inputs="lock 5\n", build_fails="")
 expect(
-    "new lock does not build", run,
-    ok=False, says="failed with the new flake.lock", checkout=lock() == "lock 4\n",
+    "new lock does not build, Atlas is asked", run,
+    ok=False, says="Atlas is working on it in ATL-1", atlas=("create", "update", "start"),
+    checkout=lock() == "lock 4\n" and state("ticket") == "ATL-1"
+    and "stand-in-broken" in run.atlas_text and "failed at: build" in state("last-run"),
 )
+
+expect(
+    "still broken the next night, same ticket", Nightly(new_inputs="lock 5\n", build_fails=""),
+    ok=False, says="Atlas is working on it in ATL-1", atlas=("note", "start"),
+)
+
+write(f"{CTL}/atlas-status", "Backlog\n")
+expect(
+    "still broken, ticket on hold", Nightly(new_inputs="lock 5\n", build_fails=""),
+    ok=False, says="ATL-1, which is Backlog", atlas=("note",),
+)
+
+expect("check passes and changes nothing", Nightly("check", new_inputs="lock 5\n"), checkout=lock() == "lock 4\n" and "passed" in state("last-check"))
+
+git("checkout", "--quiet", "-b", "workaround")
+write(f"{REPO}/gam.nix", "# WORKAROUND(ATL-1): broken\n{ }\n")
+git("add", "gam.nix")
+git("commit", "--quiet", "-m", "workaround")
+run = Nightly("check", "HEAD", new_inputs="lock 5\n")
+expect("check refuses a workaround without an Obligation", run, ok=False, checkout="do not name the Obligation" in run.log)
+write(f"{REPO}/gam.nix", "# WORKAROUND(ATL-1, OBL-2): broken\n{ }\n")
+git("commit", "--quiet", "--all", "-m", "name the obligation")
+expect("check accepts one that names it", Nightly("check", "HEAD", new_inputs="lock 5\n"))
+git("checkout", "--quiet", "main")
+
+for _ in range(5):
+    run = Nightly("check", new_inputs="lock 5\n", build_fails="")
+expect("the fifth failed check stops the work", run, ok=False, checkout="Stopped until" in run.log)
+run = Nightly("check", new_inputs="lock 5\n")
+expect("a stopped check is refused", run, ok=False, checkout=run.status == 75)
+expect("a stopped run does nothing", Nightly(new_inputs="lock 5\n"))
+write(f"{STATE}/stopped-until", f"{int(time.time()) - 60}\nold stop\n")
 
 run = Nightly(new_inputs="lock 5\n", broken_hosts="garfield\n")
 expect(
     "new lock breaks another host", run,
     committed=True, pushed=False, switched=1, says="does not evaluate for: garfield",
+    atlas=("note",), checkout=not state("ticket") and "updated and switched" in state("last-run"),
 )
 
 run = Nightly(new_inputs="lock 6\n")
@@ -183,13 +237,24 @@ git("push", "--quiet", "origin", "main")
 
 run = Nightly(
     new_inputs="lock 7\n",
+    during_build=f'[ -e {CTL}/moved ] || git -C {REPO} commit --quiet --allow-empty -m "made during the build"; touch {CTL}/moved\n',
+)
+expect(
+    "main moves during the build, the new main is tested and gets the lock", run,
+    committed=True, pushed=False, switched=1, says="not on origin",
+    checkout=lock() == "lock 7\n" and git("log", "-1", "--skip=1", "--format=%s") == "made during the build",
+)
+
+run = Nightly(
+    new_inputs="lock 8\n",
     during_build=f'git -C {REPO} commit --quiet --allow-empty -m "made during the build"\n',
 )
 expect(
-    "main moves during the build", run,
-    ok=False, says="main moved during the run",
-    checkout=lock() == "lock 6\n" and git("log", "-1", "--format=%s") == "made during the build",
+    "main moves during every build", run,
+    ok=False, says="main moved during each of 3 builds", atlas=("create", "update", "start"),
+    checkout=lock() == "lock 7\n" and git("log", "-1", "--format=%s") == "made during the build",
 )
+expect("switches to what main has now", Nightly(), atlas=("note",))
 
 expect("already up to date again", Nightly())
 

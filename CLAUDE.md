@@ -37,6 +37,9 @@ nix run .#build-switch-emacs
 # Deploy garfield from felix
 nix run .#build-switch -- --host garfield --target-host garfield --sudo
 
+# Update the inputs, build, commit flake.lock and switch, as the nightly service does (felix)
+nix run .#nightly-update
+
 # macOS only: build without switching, or roll back
 nix run .#build
 nix run .#rollback
@@ -66,12 +69,15 @@ The files are not formatted with one formatter. Match the style around your chan
 
 ## Nightly update (felix)
 
-`modules/nixos/nightly-update.nix` runs at 04:30. It updates `flake.lock` in a temporary worktree of `main`, test-builds felix, commits the lock to `main` and switches. What that means when you work here:
+`modules/nixos/nightly-update.nix` runs at 04:30. It updates `flake.lock` in a temporary worktree of `main`, test-builds felix, commits the lock to `main` and switches. If a run fails, it opens an Atlas ticket (or adds to the open one) and starts an agent on it. What that means when you work here:
 
 - It switches felix only when `~/src/nix-homelab` is on `main` with no uncommitted changes to tracked files. Otherwise it still commits the new lock, leaves the running system alone and sends a desktop notification. Commit finished work, and do branch work in a separate git worktree so that this checkout stays on `main`.
 - It skips the run when `flake.lock` itself has uncommitted changes.
 - It pushes its lock commit only when that is the only commit origin lacks, and only if garfield and the MacBook still evaluate against the new lock.
-- Run it by hand with `sudo systemctl start nixos-nightly-update`. Logs: `journalctl -u nixos-nightly-update -e`.
+- If `main` moves during a run, it starts again from the new `main`, so the lock that gets committed was built with what `main` has.
+- `nightly-update` works in any directory on felix (`nix run .#nightly-update` is the same program). With no arguments it starts the service and follows its log. `nightly-update check [REF]` updates the inputs and builds with the same code, without root, and commits, pushes and switches nothing. `nightly-update status`, `stop`, `resume` and `logs` do what they say. A stop, or five failed checks, lasts until shortly before the next nightly run.
+- A change that only works around a fault in someone else's package starts with `# WORKAROUND(ATL-1, OBL-2): reason`, where the Obligation is the dated check to remove it. `nightly-update check REF` refuses one without an Obligation.
+- `modules/nixos/nightly-update/atlas-instructions.md` is what the Atlas agent is told.
 - `checks/nightly-update.nix` runs the script against a scratch repository. After changing `modules/nixos/nightly-update/script.nix`, run `nix build .#checks.x86_64-linux.nightly-update -L`.
 
 ## Working with this repository
