@@ -257,6 +257,7 @@ in
     btop
     bun
     bubblewrap
+    libreoffice-qt6-fresh # Office suite, opens Excel files
     agenix.packages.${pkgs.stdenv.hostPlatform.system}.default
 
     # Tiling KWin script with a three-column layout. Installed but off: turn it
