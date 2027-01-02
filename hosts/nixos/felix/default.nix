@@ -80,19 +80,6 @@
       fsType = "vfat";
       options = [ "fmask=0077" "dmask=0077" ];
     };
-
-    # Windows partition mount
-    "/mnt/windows" = {
-      device = "/dev/nvme0n1p3";
-      fsType = "ntfs-3g";
-      options = [
-        "defaults"
-        "uid=1000"
-        "gid=100"
-        "umask=0022"
-        "nofail"
-      ];
-    };
   };
 
   # Lower-priority disk swapfile backstop behind zram (priority 100) so memory
@@ -206,9 +193,4 @@
     };
     gamemode.enable = true;
   };
-
-  # Symlink for Windows partition access
-  systemd.tmpfiles.rules = [
-    "L+ /home/${user}/windows - - - - /mnt/windows"
-  ];
 }

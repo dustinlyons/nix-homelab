@@ -143,7 +143,6 @@ let
     "${home}/.steam"
     "${home}/.local/share/umu"
     "${home}/Games"
-    "${home}/windows"
 
     # Large media and app installs, pending the inventory
     "${home}/video"
