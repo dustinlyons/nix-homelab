@@ -80,6 +80,13 @@
       fsType = "vfat";
       options = [ "fmask=0077" "dmask=0077" ];
     };
+
+    # Space reclaimed from Windows. Not encrypted and not in the offsite backup.
+    "/data" = {
+      device = "/dev/disk/by-uuid/42e5b286-ed27-4d75-837e-552b221c9ff3";
+      fsType = "ext4";
+      options = [ "nofail" ];
+    };
   };
 
   # Lower-priority disk swapfile backstop behind zram (priority 100) so memory
