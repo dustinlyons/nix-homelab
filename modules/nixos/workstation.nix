@@ -267,6 +267,28 @@ in
     # Encrypted folders, unlocked from the system tray. Includes gocryptfs.
     # offsite-backup.nix leaves out ~/Vaults, where they are mounted.
     kdePackages.plasma-vault
+
+    # BitTorrent client. The router sends felix's traffic through Mullvad by the
+    # MAC address of eno1, so keep qBittorrent bound to eno1 (Options > Advanced).
+    # Downloads, settings and history live in the Plasma Vault. The launcher
+    # refuses to start while it is closed, when writes would go to the
+    # unencrypted folder underneath.
+    (symlinkJoin {
+      name = "qbittorrent-vault";
+      paths = [ qbittorrent ];
+      postBuild = ''
+        rm $out/bin/qbittorrent
+        ln -s ${writeShellScript "qbittorrent-vault" ''
+          vault="$HOME/Vaults/Vault"
+          if ! ${util-linux}/bin/mountpoint -q "$vault"; then
+            ${kdePackages.kdialog}/bin/kdialog --title qBittorrent \
+              --sorry "Open the vault first, then start qBittorrent again."
+            exit 1
+          fi
+          exec ${qbittorrent}/bin/qbittorrent --profile="$vault/.qbittorrent" "$@"
+        ''} $out/bin/qbittorrent
+      '';
+    })
   ];
 
   # Passwordless reboot only; `nixos-rebuild` prompts for sudo password.
