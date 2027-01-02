@@ -162,6 +162,10 @@ let
     # even with --one-file-system)
     "${home}/GoogleDrive"
 
+    # Unlocked Plasma Vaults, FUSE mounts like the one above. The encrypted
+    # copies in ~/.local/share/plasma-vault are backed up.
+    "${home}/Vaults"
+
     # Live database files; the copies in ${dumps} are backed up instead
     "${home}/.local/share/atlas/mariadb"
     "${home}/.local/share/atlas-3/mariadb"

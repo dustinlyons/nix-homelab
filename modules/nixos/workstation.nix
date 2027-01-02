@@ -263,6 +263,10 @@ in
     # Tiling KWin script with a three-column layout. Installed but off: turn it
     # on under System Settings > Window Management > KWin Scripts.
     kdePackages.krohnkite
+
+    # Encrypted folders, unlocked from the system tray. Includes gocryptfs.
+    # offsite-backup.nix leaves out ~/Vaults, where they are mounted.
+    kdePackages.plasma-vault
   ];
 
   # Passwordless reboot only; `nixos-rebuild` prompts for sudo password.
